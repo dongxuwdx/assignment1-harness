@@ -40,6 +40,11 @@ from cs329z_hw1.types import (
     ToolSpec,
 )
 
+from pathlib import Path
+import json
+
+rubric = (Path(__file__).parent.parent / "data/priority_rubric.md").read_text()
+
 # ======================================================================
 # Part 1: LLM pipelines
 # ======================================================================
@@ -61,7 +66,35 @@ def run_priority(email: Email, lm: LMCallable) -> dict:
     * The function does not raise and does not modify ``email``.
     * Live: at least 85% agreement with tests/fixtures/priority_gold.json.
     """
-    raise NotImplementedError
+
+    prompt = f"""
+          Classify the email according to the following rubric:
+          {rubric}
+
+          Return only valid JSON in this format:
+          {{"category": "urgent", "reason": "Your explanation"}}
+
+          The category must be urgent, normal, or ignore.
+          """
+
+    reply = lm(
+        [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": str(email)},
+        ]
+    )
+    try:
+        result = json.loads(reply)
+
+        if result["category"] not in ["urgent", "normal", "ignore"]:
+            raise ValueError
+
+        if not isinstance(result["reason"], str) or not result["reason"].strip():
+            raise ValueError
+
+        return {"category": result["category"], "reason": result["reason"]}
+    except Exception:
+        return {"category": "unknown", "reason": "Failed to parse model response."}
 
 
 def run_daily_digest(emails: list[Email], lm: LMCallable) -> str:

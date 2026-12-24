@@ -28,7 +28,7 @@ def test_backend_switch(monkeypatch):
 
 
 def test_codex_cache_and_usage(monkeypatch):
-    messages = [{"role": "system", "content": "Repeat"}, {"role": "user", "content": "hello"}]
+    messages = [{"role": "system", "content": "Repeat"}, {"role": "user", "content": "[details]"}]
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.setenv("CS329Z_CODEX_MODEL", "example")
 
@@ -37,13 +37,13 @@ def test_codex_cache_and_usage(monkeypatch):
         assert cmd[cmd.index("--model") + 1] == "example"
         assert "OPENROUTER_API_KEY" not in kwargs["env"]
         assert kwargs["input"].endswith(json.dumps(messages, ensure_ascii=False))
-        Path(kwargs["cwd"], "reply.txt").write_text("hello", encoding="utf-8")
+        Path(kwargs["cwd"], "reply.txt").write_text("[details]", encoding="utf-8")
         usage = dict(input_tokens=14, cached_input_tokens=4, output_tokens=2)
         return subprocess.CompletedProcess(cmd, 0, json.dumps(dict(type="turn.completed", usage=usage)))
 
     monkeypatch.setattr(subprocess, "run", run)
     lm = llm.LM("user")
-    assert lm(messages) == lm(messages) == "hello"
+    assert lm(messages) == lm(messages) == "[details]"
     assert lm.cached_calls == 1
     assert (lm.input_tokens, lm.output_tokens, lm.cost_usd) == (14, 2, 0)
     assert llm.read_ledger()[0]["cached_tokens"] == 4
