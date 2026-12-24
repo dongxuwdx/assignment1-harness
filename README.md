@@ -10,6 +10,29 @@ are yours to make. This file covers setup, the commands you will run, and
 where things are.
 
 
+## Personal development branch
+
+The course snapshot is on `main`. On `dev`, install uv and Codex CLI
+(tested with 0.172.0), run `codex login` with ChatGPT, then set
+`LM_BACKEND=codex` in the ignored `.env`. Leave the API key blank.
+Verify with:
+
+```sh
+uv run python -c 'from cs329z_hw1.llm import LM; print(LM()([{"role":"user","content":"Reply OK"}]))'
+uv run pytest dev_tests
+```
+
+Codex runs remotely using your account quota. Each cache miss starts a
+fresh CLI session in a temporary directory with user config ignored.
+All roles use the CLI default model unless you set `CS329Z_CODEX_MODEL`.
+Roles are serialized into one prompt. The CLI does not enforce the course
+temperature or max_tokens settings. The ledger records token counts and
+zero OpenRouter spend. The dollar budget cannot limit Codex quota.
+CLI errors never trigger an OpenRouter call.
+
+For course comparisons use `LM_BACKEND=openrouter` (the default) and
+configure the key below. Keep the development adapter out of submissions.
+
 ## Setup
 
 1. Install `uv`, which manages Python and the dependencies:

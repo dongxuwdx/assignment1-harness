@@ -247,8 +247,15 @@ class LM:
         salt: str = "",
     ) -> None:
         _load_env()
-        self.model = resolve_model(model)
-        _price(self.model)  # fail now, not after a paid call, if the price is unknown
+        self.backend = os.environ.get("LM_BACKEND", "openrouter").strip().lower()
+        if self.backend == "codex":
+            self.codex_model = os.environ.get("CS329Z_CODEX_MODEL", "").strip()
+            self.model = f"codex/{self.codex_model or 'default'}/{model or 'grading'}"
+        elif self.backend == "openrouter":
+            self.model = resolve_model(model)
+            _price(self.model)
+        else:
+            raise ValueError("LM_BACKEND must be openrouter or codex")
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.tag = tag
@@ -350,6 +357,12 @@ class LM:
             )
 
     def _complete(self, messages: list[Message]) -> tuple[str, dict]:
+        if self.backend == "codex":
+            from .codex_cli import complete
+
+            effort = os.environ.get("CS329Z_REASONING_EFFORT", DEFAULT_REASONING_EFFORT)
+            return complete(messages, self.codex_model, effort)
+
         if self._client is None:
             from openai import OpenAI
 
