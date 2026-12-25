@@ -27,7 +27,11 @@ of this call.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Callable, Optional
+
+from cs329z_hw1.tokenizer import tokenize
+from collections import Counter
 
 from cs329z_hw1.types import (
     AgentConfig,
@@ -150,7 +154,27 @@ def run_bm25_build(docs: list[str]) -> Any:
     back to ``run_bm25_search``. The index over the archive must build in
     under 15 seconds.
     """
-    raise NotImplementedError
+    index = {}
+    doc_lengths = []
+    for doc_id, doc in enumerate(docs):
+        tokens = tokenize(doc)
+        doc_lengths.append(len(tokens))
+        counts = Counter(tokens)
+        for word, count in counts.items():
+            if word not in index:
+                index[word] = {}
+
+            index[word][doc_id] = count
+
+    N = len(docs)
+    avgdl = sum(doc_lengths) / N if N else 0
+
+    return {
+        "index": index,
+        "N": N,
+        "doc_lengths": doc_lengths,
+        "avgdl": avgdl,
+    }
 
 
 def run_bm25_search(index: Any, query: str, k: int) -> list[tuple[int, float]]:
@@ -171,7 +195,30 @@ def run_bm25_search(index: Any, query: str, k: int) -> list[tuple[int, float]]:
       query on average over the archive, and 2 ms for a term that occurs in
       3 of 200,000 documents.
     """
-    raise NotImplementedError
+    inverted_index = index["index"]
+    N = index["N"]
+    doc_lengths = index["doc_lengths"]
+    avgdl = index["avgdl"]
+
+    k1 = 1.5
+    b = 0.75
+
+    words = set(tokenize(query))
+
+    scores = {}
+    for word in words:
+        postings = inverted_index.get(word, {})
+        df = len(postings)
+        idf = math.log(1 + (N - df + 0.5) / (df + 0.5))
+        for doc_id, tf in postings.items():
+            dl = doc_lengths[doc_id]
+            numerator = tf * (k1 + 1)
+            denominator = tf + k1 * (1 - b + b * dl / avgdl)
+            score = idf * numerator / denominator
+            scores[doc_id] = scores.get(doc_id, 0) + score
+
+    results = sorted(scores.items(), key=lambda x: (-x[1], x[0]))
+    return results[:k]
 
 
 def run_email_qa(
