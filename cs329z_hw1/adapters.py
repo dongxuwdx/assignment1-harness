@@ -244,7 +244,91 @@ def run_email_qa(
       contain an accepted answer, and the ``support`` of every correct
       answer includes at least one gold email.
     """
-    raise NotImplementedError
+
+    prompt = """
+        You are an email question-answering assistant.
+    
+        Answer the user's question using only the provided emails.
+    
+        Rules:
+        - Give a concise and accurate answer.
+        - Cite the email IDs that directly support your answer.
+        - Do not invent information or email IDs.
+        - Return action answer if you have enough information otherwise return search action
+        - If no searches remain and the emails do not contain the answer, return null for answer and an empty support list.
+    
+        Return only valid JSON in this format:
+        answer action:
+        {
+            "action": "answer",
+            "answer": "your answer",
+            "support": ["email_id"]
+        }
+        search action:
+        {
+            "action": "search",
+            "query": "Tobias Hallqvist hotel reservation"
+        }
+        """
+
+    query = question
+    all_emails = []
+    for step in range(3):
+        emails = search(query, 5)
+        if not emails:
+            return {"answer": None, "support": []}
+        all_emails.extend(emails)
+        # [
+        #     {
+        #         "id": "em-12167",
+        #         "subject": "Larchfield audit",
+        #         "body": "Our response is due at 9:00 AM tomorrow."
+        #     },
+        #     {
+        #         "id": "em-11050",
+        #         "subject": "Power Audit Support Request",
+        #         "body": "..."
+        #     }
+        # ]
+
+        reply = lm(
+            [
+                {"role": "system", "content": prompt},
+                {
+                    "role": "user",
+                    "content": f"""
+                    Question: {question}
+                    Searches remaining: {2 - step}
+                    Emails:
+                    {json.dumps(all_emails, ensure_ascii=False)}
+                    """,
+                },
+            ]
+        )
+
+        try:
+            result = json.loads(reply)
+            if result["action"] == "answer":
+                answer = result["answer"]
+                support = result["support"]
+                valid_ids = {email["id"] for email in all_emails}
+                if not isinstance(answer, str) or not isinstance(support, list):
+                    return {"answer": None, "support": []}
+
+                support = [
+                    email_id
+                    for email_id in support
+                    if isinstance(email_id, str) and email_id in valid_ids
+                ]
+
+                return {"answer": answer, "support": support}
+            elif result["action"] == "search":
+                query = result["query"]
+                if not isinstance(query, str) or not query.strip():
+                    break
+        except Exception:
+            return {"answer": None, "support": []}
+    return {"answer": None, "support": []}
 
 
 # ======================================================================
