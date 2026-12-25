@@ -112,7 +112,32 @@ def run_daily_digest(emails: list[Email], lm: LMCallable) -> str:
       site that email is about; it contains no term listed for the gold
       ignore emails.
     """
-    raise NotImplementedError
+
+    if not emails:
+        return ""
+
+    prompt = f"""
+      You are an email assistant.
+      Classify the email according to the following rubric: {rubric}
+      The category must be urgent, normal, or ignore.
+      Help me digest my emails. I'll give you my email list.
+      You should return string which my email digest.
+      Include every urgent email in the digest.
+      Explicitly mention the company, project, or site name
+      associated with each urgent email.
+      Completely omit all ignore emails.
+      Summarize normal emails briefly if space permits.
+      Keep the entire digest under 300 words.
+      """
+
+    result = lm(
+        [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": str(emails)},
+        ]
+    )
+
+    return result
 
 
 def run_bm25_build(docs: list[str]) -> Any:
