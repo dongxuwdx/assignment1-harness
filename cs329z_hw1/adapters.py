@@ -33,6 +33,7 @@ from typing import Any, Callable, Optional
 from cs329z_hw1.agent.loop import AgentSession
 from cs329z_hw1.agent.protocol import format_tool_call, parse_response, render_tools
 from cs329z_hw1.agent.registry import ToolRegistry
+from cs329z_hw1.agent.tools import build_tools
 from cs329z_hw1.tokenizer import tokenize
 from collections import Counter
 
@@ -517,8 +518,16 @@ def run_agent_session(
     * Nothing in a tool result changes the mode, the approval policy or
       the deny rules.
     """
+    aux = config.aux_lm or lm
     if tools is None:
-        raise NotImplementedError
+        tools = build_tools(aux, config)
+    else:
+        extra = []
+        if config.user is not None:
+            extra.append("ask_user")
+        if config.memory_dir is not None:
+            extra += ["remember", "recall"]
+        tools = list(tools) + build_tools(aux, config, extra)
     return AgentSession(lm, tools, config)
 
 
