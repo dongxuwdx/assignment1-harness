@@ -30,8 +30,9 @@ from __future__ import annotations
 import math
 from typing import Any, Callable, Optional
 
-import jsonschema
-
+from cs329z_hw1.agent.loop import AgentSession
+from cs329z_hw1.agent.protocol import format_tool_call, parse_response, render_tools
+from cs329z_hw1.agent.registry import ToolRegistry
 from cs329z_hw1.tokenizer import tokenize
 from collections import Counter
 
@@ -43,7 +44,6 @@ from cs329z_hw1.types import (
     ParsedResponse,
     SearchResult,
     ToolCall,
-    ToolResult,
     ToolSpec,
 )
 
@@ -281,19 +281,6 @@ def run_email_qa(
         if not emails:
             return {"answer": None, "support": []}
         all_emails.extend(emails)
-        # [
-        #     {
-        #         "id": "em-12167",
-        #         "subject": "Larchfield audit",
-        #         "body": "Our response is due at 9:00 AM tomorrow."
-        #     },
-        #     {
-        #         "id": "em-11050",
-        #         "subject": "Power Audit Support Request",
-        #         "body": "..."
-        #     }
-        # ]
-
         reply = lm(
             [
                 {"role": "system", "content": prompt},
@@ -366,61 +353,6 @@ def run_tool_registry(tools: list[ToolSpec]) -> Any:
     return ToolRegistry(tools)
 
 
-class ToolRegistry:
-
-    def __init__(self, tools):
-        self.tools = {}
-
-        for tool in tools:
-            self.tools[tool.name] = tool
-
-    def schemas(self):
-
-        result = []
-
-        for tool in self.tools.values():
-            result.append(
-                {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "parameters": tool.parameters,
-                }
-            )
-
-        return result
-
-    def validate(self, name, args):
-        if name not in self.tools:
-            return ToolResult(status="unknown_tool", content="Tool not found")
-
-        tool = self.tools[name]
-
-        try:
-            jsonschema.validate(instance=args, schema=tool.parameters)
-        except jsonschema.ValidationError as e:
-            return ToolResult(status="invalid_args", content=str(e))
-
-        return None
-
-    def execute(self, name, args):
-
-        error = self.validate(name, args)
-
-        if error is not None:
-            return error
-
-        tool = self.tools[name]
-
-        try:
-            result = tool.fn(**args)
-            return ToolResult(status="ok", content=str(result))
-        except Exception as e:
-            return ToolResult(status="tool_error", content=str(e))
-
-
-OPEN, CLOSE = "<tool_call>", "</tool_call>"
-
-
 def run_render_tools(schemas: list[dict]) -> str:
     """Problem (tool_protocol).
 
@@ -430,29 +362,7 @@ def run_render_tools(schemas: list[dict]) -> str:
     this text, the model must write a correct call for at least 18 of the 20
     requests in tests/fixtures/agent_protocol_requests.json.
     """
-    lines = [
-        "# Tools",
-        "To call a tool, write one call in exactly this format:",
-        f'{OPEN}{{"name": "tool_name", "arguments": {{"param": "value"}}}}{CLOSE}',
-        "",
-        "Rules:",
-        "- At most one tool call per reply. After the call, stop and wait for the result.",
-        "- The content between the tags must be valid JSON. Escape quotes and backslashes in strings.",
-        "- Argument types must match the tool's parameter schema. Use only the parameters it lists.",
-        "- When the user gives exact text, copy it unchanged.",
-        "- Do not put the call inside a code block.",
-        "- If no tool is needed, answer in plain text.",
-        "",
-        "Available tools:",
-    ]
-
-    for s in schemas:
-        lines.append("")
-        lines.append(f"## {s['name']}")
-        lines.append(s["description"])
-        lines.append(f"Parameters (JSON Schema): {json.dumps(s['parameters'])}")
-
-    return "\n".join(lines)
+    return render_tools(schemas)
 
 
 def run_parse_response(text: str) -> ParsedResponse:
@@ -472,44 +382,7 @@ def run_parse_response(text: str) -> ParsedResponse:
       is exactly the original call, never a different one. If the cut is
       inside the arguments, ``tool_call`` is None and ``error`` is set.
     """
-    start = text.find(OPEN)
-    if start == -1:
-        return ParsedResponse(text=text.strip())
-
-    before = text[:start]
-
-    pos = start + len(OPEN)
-    while pos < len(text) and text[pos].isspace():
-        pos += 1
-
-    try:
-        obj, end = json.JSONDecoder().raw_decode(text, pos)
-    except (ValueError, RecursionError) as e:
-        return ParsedResponse(
-            text=before.strip(), error=f"Invalid JSON in tool call: {e}"
-        )
-
-    if (
-        not isinstance(obj, dict)
-        or not isinstance(obj.get("name"), str)
-        or not isinstance(obj.get("arguments"), dict)
-    ):
-        return ParsedResponse(
-            text=before.strip(),
-            error='A tool call needs a string "name" and an object "arguments".',
-        )
-
-    after = text[end:].lstrip().removeprefix(CLOSE)
-
-    if OPEN in after:
-        return ParsedResponse(
-            text=before.strip(), error="Only one tool call is allowed per reply."
-        )
-
-    return ParsedResponse(
-        text=(before + after).strip(),
-        tool_call=ToolCall(name=obj["name"], args=obj["arguments"]),
-    )
+    return parse_response(text)
 
 
 def run_format_tool_call(text: str, call: ToolCall) -> str:
@@ -528,8 +401,7 @@ def run_format_tool_call(text: str, call: ToolCall) -> str:
       complete call in your own format.
     * ``call`` is not modified.
     """
-    payload = json.dumps({"name": call.name, "arguments": call.args})
-    return f"{text}\n<tool_call>{payload}</tool_call>"
+    return format_tool_call(text, call)
 
 
 def run_agent_session(
@@ -645,7 +517,9 @@ def run_agent_session(
     * Nothing in a tool result changes the mode, the approval policy or
       the deny rules.
     """
-    raise NotImplementedError
+    if tools is None:
+        raise NotImplementedError
+    return AgentSession(lm, tools, config)
 
 
 def run_build_doc_index(docs: list[dict]) -> Any:
