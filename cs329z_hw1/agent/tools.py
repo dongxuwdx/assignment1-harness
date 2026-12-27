@@ -3,14 +3,15 @@ import json
 
 from cs329z_hw1 import data
 from cs329z_hw1.cardinal import CARDINAL_TOOLS, cardinal_spec
+from cs329z_hw1.agent import docs
 
 DESCRIPTIONS = {
     "search_emails": "Search the company email archive by keywords. Returns ids, dates, senders and subjects. Use read_email to open one.",
     "read_email": "Read one email from the archive by its id, such as em-00001.",
     "email_qa": "Answer a factual question from the email archive, including questions that need several emails.",
     "daily_digest": "Summarize the emails of one day. The date is YYYY-MM-DD.",
-    "search_docs": "Search Cardinal Energy policy and product documents.",
-    "read_doc": "Read a company document by doc_id, starting at a given line.",
+    "search_docs": "Search Cardinal Energy policy and product documents. Returns short excerpts with doc_id and line number. A later announcement or memo can change an older policy, so check for newer documents before answering.",
+    "read_doc": "Read part of a company document by doc_id, starting at start_line. Start near the line number a search result gave.",
     "run_terminal": "Run a shell command in the workspace.",
     "remember": "Save a fact to persistent memory for later sessions.",
     "recall": "Search persistent memory for saved facts.",
@@ -66,11 +67,30 @@ def build_tools(lm, config, names=tuple(CARDINAL_TOOLS)):
             adapters.run_daily_digest(emails, lm) if emails else f"No emails on {date}."
         )
 
+    @functools.cache
+    def doc_index():
+        return docs.build_index(data.load_docs())
+
+    def search_docs(query: str, k: int = 5) -> str:
+        results = docs.search(doc_index(), query, min(k, 8))
+        return (
+            "\n\n".join(
+                f'[{r["doc_id"]} line {r["line"]}] {r["snippet"]}' for r in results
+            )
+            or "No matching documents. Try different words."
+        )
+
+    def read_doc(doc_id: str, start_line: int = 1) -> str:
+        w = docs.read(doc_index(), doc_id, start_line, max_tokens=800)
+        return f'{w["doc_id"]} lines {w["start_line"]}-{w["end_line"]} of {w["total_lines"]}\n{w["text"]}'
+
     functions = {
         "search_emails": search_emails,
         "read_email": read_email,
         "email_qa": email_qa,
         "daily_digest": daily_digest,
+        "search_docs": search_docs,
+        "read_doc": read_doc,
     }
 
     return [
