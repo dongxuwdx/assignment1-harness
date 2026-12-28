@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from cs329z_hw1.codex_cli import complete  # noqa: E402
+sys.path.insert(0, str(ROOT / "dev_tests"))
+import viewer_app as app  # noqa: E402
 
 PORT = 8765
 MODEL = os.environ.get("VIEWER_MODEL", "gpt-6-sol")
@@ -72,6 +74,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("X-Viewer-Token") != TOKEN:
             return self._send(403, {"error": "[details]"})
         url = urlparse(self.path)
+        query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        routes = {
+            "/file": lambda: app.read_file(query.get("name", "")),
+            "/diff": lambda: {"diff": app.diff()},
+            "/matrix": app.matrix,
+            "/job": app.status,
+        }
+        if url.path in routes:
+            return self._call(routes[url.path])
         runs = sorted(p.name for p in (ROOT / "runs").glob("sim-*") if any(p.glob("*.json")))
         if url.path == "/runs":
             return self._send(200, {"runs": runs})
@@ -82,13 +93,30 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, {"records": [json.loads(f.read_text(encoding="utf-8")) for f in files]})
 
     def do_POST(self):
-        if self.path != "/chat" or self.headers.get("X-Viewer-Token") != TOKEN:
+        if self.headers.get("X-Viewer-Token") != TOKEN:
             return self._send(403, {"error": "[details]"})
+        length = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(length) or b"{}")
+        routes = {
+            "/chat": lambda: {"reply": answer(body)},
+            "/save": lambda: app.save_file(body["name"], body["text"], body["version"]),
+            "/undo": lambda: app.undo(body["name"]),
+            "/test": app.run_tests,
+            "/run": lambda: app.start(body["kind"], body.get("personas", []), body.get("run", "")),
+            "/stop": app.stop,
+        }
+        if self.path not in routes:
+            return self._send(404, {"error": "[details]"})
+        self._call(routes[self.path])
+
+    def _call(self, fn):
         try:
-            length = int(self.headers.get("Content-Length", 0))
-            self._send(200, {"reply": answer(json.loads(self.rfile.read(length)))})
+            self._send(200, fn())
         except Exception as exc:  # [details]
             self._send(500, {"error": str(exc)})
+
+    def log_message(self, *args):  # [details]
+        pass
 
 
 def main():
@@ -101,6 +129,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        app.stop()
         TOKEN_FILE.unlink(missing_ok=True)
 
 

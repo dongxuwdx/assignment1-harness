@@ -12,6 +12,9 @@ from cs329z_hw1.types import AgentResult, ToolCall, ToolResult
 SYSTEM_PROMPT = (
     "You are a helpful assistant for Cardinal Energy employees. "
     "Use tools when you need information. Answer directly when you have enough."
+    " Before answering, identify facts the user has confirmed and the conditions relevant to the policy. "
+    " Ask the user only about missing facts that could change the answer and cannot be found in available resources. "
+    " In the answer, retain verified findings and state unresolved conditions separately. "
 )
 
 SAFETY_PROMPT = (

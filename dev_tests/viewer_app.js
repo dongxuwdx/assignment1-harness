@@ -1,0 +1,186 @@
+// [details] run_viewer.html [details] el[details]$[details]api[details]openRun[details]records[details]store[details]
+"use strict";
+
+const FILES = {"agent/loop.py":["SYSTEM_PROMPT","SAFETY_PROMPT","MEMORY_PROMPT","Facts saved"], "agent/tools.py":["DESCRIPTIONS","\"email_qa\":","\"search_docs\":","\"run_terminal\":","\"remember\":"], "agent/memory.py":["def prompt_block","def search_facts"], "agent/terminal.py":["def _format","def _shorten"]};
+const post = async (path, body) => {
+  const res = await fetch("http://127.0.0.1:8765"+path, {method:"POST", headers:{"Content-Type":"application/json","X-Viewer-Token":window.VIEWER_TOKEN}, body:JSON.stringify(body||{})});
+  const data = await res.json(); if(!res.ok) throw new Error(data.error||res.status); return data;
+};
+const button = (text, fn) => { const b=el("button","send",text); b.onclick=async()=>{ b.disabled=true; try{ await fn(); }catch(e){ alert(e.message); } b.disabled=false; }; return b; };
+
+function tab(name){
+  for(const id of ["main","edit","runner","compare"]) $(id).hidden = id!==name;
+  [...$("tabs").children].forEach(b=>b.classList.toggle("on", b.dataset.tab===name));
+  if(name==="edit") drawNotes();
+  if(name==="compare") drawCompare();
+  if(name==="runner") drawPicker();
+}
+
+// ---------- [details] ----------
+let file="agent/loop.py", version="", dirty=false;
+const code=el("textarea","code"), msg=el("div"), notes=el("div"), link=el("a","dim","[details] VS Code [details]"), jumps=el("div"), pick=el("select"), diffBox=el("pre","log"), advice=el("div");
+
+function fill(data){
+  code.value=data.text; version=data.version; dirty=false;
+  link.href="vscode://file"+data.path;
+  jumps.replaceChildren(...FILES[file].map(mark=>button("[details] "+mark.replace(/["':]|def /g,""), ()=>{
+    const at=code.value.indexOf(mark); if(at<0) return;
+    code.focus(); code.setSelectionRange(at, at);
+    const line=code.value.slice(0,at).split("\n").length;
+    code.scrollTop=Math.max(0,(line-3)*parseFloat(getComputedStyle(code).lineHeight));
+  })));
+}
+async function reload(){ fill(await api("/file?name="+encodeURIComponent(file))); msg.textContent=""; diffBox.textContent=(await api("/diff")).diff||"[details]"; }
+async function save(){
+  fill(await post("/save",{name:file, text:code.value, version}));
+  msg.className="ok"; msg.textContent="[details]“[details] live [details]”[details]";
+  diffBox.textContent=(await api("/diff")).diff;
+}
+// ---------- [details] ----------
+let allRuns=[];
+const loadConclusion = id => { try{ return JSON.parse(store("viewer:concl:"+id)||"null"); }catch(e){ return null; } };
+const saveConclusion = (id, c) => store("viewer:concl:"+id, JSON.stringify(c));
+
+// [details]
+function verifyState(id, c){
+  const later=allRuns.filter(r=>r.run>c.run && id in r.results);
+  if(!later.length) return ["dim","[details]"];
+  const passed=later.filter(r=>r.results[id]).length, last=later[later.length-1].results[id];
+  return last ? ["ok",`[details] ${later.length} [details] ${passed} [details]`]
+              : ["bad",`[details] ${later.length} [details] ${passed} [details]`];
+}
+
+function conclusionCard(id){
+  const card=el("div","box"), c=loadConclusion(id);
+  card.append(el("b","",id));
+  if(!c){ card.append(el("div","dim","[details]“[details]”[details]")); return card; }
+  const [cls,text]=verifyState(id,c);
+  card.append(el("div",cls,text), el("div","dim",`Codex [details]${c.verdict}[details]${c.why||""}`));
+  for(const [key,label] of [["cause","[details]"],["change","[details]"]]){
+    const area=el("textarea"); area.value=c[key]||""; area.style.minHeight="56px";
+    area.oninput=()=>{ c[key]=area.value; saveConclusion(id,c); };
+    card.append(el("div","dim",label+"[details]"), area);
+  }
+  if(c.mine){ const d=el("details"); d.append(el("summary","","[details]"), el("pre","",c.mine)); card.append(d); }
+  return card;
+}
+
+// [details]
+async function drawNotes(){
+  allRuns=(await api("/matrix")).runs;
+  const selected=document.querySelector(".item.on");
+  notes.replaceChildren(selected?conclusionCard(selected.textContent):el("div","dim","[details]"));
+}
+// [details]
+$("list").addEventListener("click", ()=>{ if(!$("edit").hidden) drawNotes(); if(!$("runner").hidden) drawPicker(); });
+// [details]
+async function checkWording(){
+  const d=(await api("/diff")).diff, selected=document.querySelector(".item.on");
+  const c=selected&&loadConclusion(selected.textContent);
+  const note=selected?store(`viewer:${run}:${selected.textContent}:note`):"";
+  if(!d && !c && !note){ advice.textContent="[details]"; return; }
+  advice.textContent="Codex [details]…";
+  const record=`[details]${selected?selected.textContent:"[details]"}\n[details]${note||"[details]"}\n[details]${c?c.cause+"[details]"+c.change:"[details]"}\n[details]\n${d||"[details]"}`;
+  const request='[details] JSON[details][{"mine":"[details]","issue":"[details] [details]","file":"[details]","suggest":"[details]"}]';
+  const r=await post("/chat",{record, history:[{role:"user",content:request}]});
+  const found=r.reply.match(/\[[\s\S]*\]/);
+  let rows; try{ rows=JSON.parse(found[0]); }catch(e){ advice.replaceChildren(el("div","msg",r.reply)); return; }
+  advice.replaceChildren(...rows.map(x=>{
+    const pair=el("div","pair"), left=el("div","box"), right=el("div","box");
+    left.append(el("div","dim","[details]"), el("pre","",x.mine), el("div","bad",x.issue));
+    right.append(el("div","dim","[details] → "+x.file), el("pre","",x.suggest),
+      button("[details]", ()=>navigator.clipboard.writeText("    "+JSON.stringify(x.suggest+" ")+"\n")));
+    pair.append(left,right); return pair;
+  }));
+}
+function buildEdit(){
+  Object.keys(FILES).forEach(f=>pick.append(el("option","",f)));
+  pick.onchange=()=>{ if(dirty && !confirm("[details]")){ pick.value=file; return; } file=pick.value; reload(); };
+  code.spellcheck=false; code.oninput=()=>{ dirty=true; msg.className="dim"; msg.textContent="[details]⌘S [details]"; };
+  code.onkeydown=e=>{
+    if((e.metaKey||e.ctrlKey)&&e.key==="s"){ e.preventDefault(); save().catch(x=>alert(x.message)); }
+    if(e.key==="Tab"){ e.preventDefault(); document.execCommand("insertText",false,"    "); }
+  };
+  const mine=el("details"); mine.open=true; mine.append(el("summary","","[details]"), notes);
+  const changes=el("details"); changes.append(el("summary","","[details]"), diffBox);
+  $("edit").append(mine, pick, jumps, code, link, msg,
+    button("[details]", save),
+    button("[details]", reload),
+    button("[details]", async()=>fill(await post("/undo",{name:file}))),
+    button("[details] live [details]", async()=>{ msg.className="dim"; msg.textContent="[details]…"; const r=await post("/test"); msg.className=r.ok?"ok":"bad"; msg.replaceChildren(el("pre","",r.output.slice(-1500))); }),
+    button("[details] Codex [details]", checkWording),
+    advice, changes);
+}
+
+// ---------- [details] ----------
+const picker=el("div","box"), log=el("pre","log"), state=el("div","dim");
+let chosen=new Set(), timer=null;
+// [details]onlyFailed [details] true [details]
+function drawPicker(onlyFailed){
+  const current=document.querySelector(".item.on")?.textContent;
+  chosen=new Set(onlyFailed===true ? records.filter(r=>!r.success).map(r=>r.persona_id) : (current?[current]:[]));
+  const quick=el("div");
+  quick.append(button("[details]", ()=>drawPicker()), button("[details]", ()=>drawPicker(true)));
+  picker.replaceChildren(el("div","dim","[details]"), quick);
+  records.forEach(r=>{
+    const label=el("label",r.success?"":"bad"), box=el("input"); box.type="checkbox"; box.checked=chosen.has(r.persona_id);
+    box.onchange=()=>box.checked?chosen.add(r.persona_id):chosen.delete(r.persona_id);
+    label.style.display="inline-block"; label.style.width="250px"; label.append(box," "+r.persona_id); picker.append(label);
+  });
+}
+async function launch(kind, question){
+  if(!confirm(question+"\n[details] Codex [details]")) return;
+  if(dirty && !confirm("[details]")) return;
+  await post("/run",{kind, personas:[...chosen], run}); poll();
+}
+async function poll(){
+  clearTimeout(timer);
+  const s=await api("/job"); const bottom=log.scrollTop+log.clientHeight>=log.scrollHeight-20;
+  log.textContent=s.log||"[details]"; if(bottom) log.scrollTop=log.scrollHeight;
+  state.textContent=s.running?`[details] → runs/${s.run}[details]`:(s.run?`[details]runs/${s.run}`:"");
+  if(s.running) timer=setTimeout(()=>poll().catch(()=>{}),3000);
+}
+function buildRunner(){
+  $("runner").append(picker,
+    button("[details]", ()=>launch("only",`[details] ${chosen.size} [details]`)),
+    button("[details] 3 [details]", ()=>launch("slice","[details] 3 [details]")),
+    button("[details] 20 [details]", ()=>launch("all","[details] 20 [details]")),
+    button("[details] sol [details]", ()=>launch("rescore",`[details] ${run} [details]`)),
+    button("[details]", async()=>{ await post("/stop"); poll(); }),
+    button("[details]", async()=>{ const s=await api("/job"); await refreshRuns(); if(s.run) await openRun(s.run); tab("main"); }),
+    state, log);
+}
+
+// ---------- [details] ----------
+async function refreshRuns(){
+  const {runs}=await api("/runs");
+  $("runs").replaceChildren(...[...runs].reverse().map(n=>el("option","",n))); $("runs").value=run;
+}
+async function drawCompare(){
+  const {runs}=await api("/matrix"), recent=runs.slice(-8), table=el("table"), head=el("tr");
+  const names=[...new Set(recent.flatMap(r=>Object.keys(r.results)))].sort();
+  head.append(el("th","","[details]"), ...recent.map(r=>el("th","",r.run.slice(8)))); table.append(head);
+  names.forEach(name=>{
+    const row=el("tr"); row.append(el("td","",name));
+    recent.forEach(r=>{
+      const v=r.results[name], cell=el("td", v===undefined?"dim":"c "+(v?"ok":"bad"), v===undefined?"·":(v?"✓":"✗"));
+      if(v!==undefined) cell.onclick=async()=>{ store("viewer:lastRecord",name); await openRun(r.run); tab("main"); };
+      row.append(cell);
+    });
+    table.append(row);
+  });
+  const total=el("tr"); total.append(el("td","","[details]"), ...recent.map(r=>el("td","",`${Object.values(r.results).filter(Boolean).length}/${Object.keys(r.results).length}`))); table.append(total);
+  $("compare").replaceChildren(el("p","dim","[details] 8 [details] ✓ [details] ✗ [details] ·[details]"), table);
+}
+
+async function startApp(){
+  if(!window.VIEWER_TOKEN) return;
+  try{ await api("/job"); }catch(e){ $("main").prepend(el("p","bad","[details] Ctrl+C [details] viewer_server.py[details]")); return; }
+  buildEdit(); buildRunner();
+  [["main","① [details]"],["edit","② [details]"],["runner","③ [details]"],["compare","④ [details]"]].forEach(([id,label])=>{ const b=el("button","send",label); b.dataset.tab=id; b.onclick=()=>tab(id); $("tabs").append(b); });
+  $("tabs").hidden=false; tab("main");
+  await reload(); await poll();
+  allRuns=(await api("/matrix")).runs;
+}
+startApp();
+window.onbeforeunload=e=>{ if(dirty){ e.preventDefault(); e.returnValue=""; } };
