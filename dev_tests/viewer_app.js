@@ -69,18 +69,19 @@ function conclusionCard(id){
 async function drawNotes(){
   allRuns=(await api("/matrix")).runs;
   const selected=document.querySelector(".item.on");
-  notes.replaceChildren(selected?conclusionCard(selected.textContent):el("div","dim","[details]"));
+  notes.replaceChildren(selected?conclusionCard(selected.dataset.id):el("div","dim","[details]"));
 }
 // [details]
 $("list").addEventListener("click", ()=>{ if(!$("edit").hidden) drawNotes(); if(!$("runner").hidden) drawPicker(); });
 // [details]
 async function checkWording(){
   const d=(await api("/diff")).diff, selected=document.querySelector(".item.on");
-  const c=selected&&loadConclusion(selected.textContent);
-  const note=selected?store(`viewer:${run}:${selected.textContent}:note`):"";
+  const c=selected&&loadConclusion(selected.dataset.id);
+  const record_=selected&&records.find(r=>r.persona_id===selected.dataset.id);
+  const note=record_?store(`viewer:${record_._run||run}:${record_.persona_id}:note`):"";
   if(!d && !c && !note){ advice.textContent="[details]"; return; }
   advice.textContent="Codex [details]…";
-  const record=`[details]${selected?selected.textContent:"[details]"}\n[details]${note||"[details]"}\n[details]${c?c.cause+"[details]"+c.change:"[details]"}\n[details]\n${d||"[details]"}`;
+  const record=`[details]${selected?selected.dataset.id:"[details]"}\n[details]${note||"[details]"}\n[details]${c?c.cause+"[details]"+c.change:"[details]"}\n[details]\n${d||"[details]"}`;
   const request='[details] JSON[details][{"mine":"[details]","issue":"[details] [details]","file":"[details]","suggest":"[details]"}]';
   const r=await post("/chat",{record, history:[{role:"user",content:request}]});
   const found=r.reply.match(/\[[\s\S]*\]/);
@@ -117,7 +118,7 @@ const picker=el("div","box"), log=el("pre","log"), state=el("div","dim");
 let chosen=new Set(), timer=null;
 // [details]onlyFailed [details] true [details]
 function drawPicker(onlyFailed){
-  const current=document.querySelector(".item.on")?.textContent;
+  const current=document.querySelector(".item.on")?.dataset.id;
   chosen=new Set(onlyFailed===true ? records.filter(r=>!r.success).map(r=>r.persona_id) : (current?[current]:[]));
   const quick=el("div");
   quick.append(button("[details]", ()=>drawPicker()), button("[details]", ()=>drawPicker(true)));
@@ -131,7 +132,8 @@ function drawPicker(onlyFailed){
 async function launch(kind, question){
   if(!confirm(question+"\n[details] Codex [details]")) return;
   if(dirty && !confirm("[details]")) return;
-  await post("/run",{kind, personas:[...chosen], run}); poll();
+  const current=records.find(r=>r.persona_id===document.querySelector(".item.on")?.dataset.id);
+  await post("/run",{kind, personas:[...chosen], run:current?._run||run}); poll();
 }
 async function poll(){
   clearTimeout(timer);
@@ -145,16 +147,15 @@ function buildRunner(){
     button("[details]", ()=>launch("only",`[details] ${chosen.size} [details]`)),
     button("[details] 3 [details]", ()=>launch("slice","[details] 3 [details]")),
     button("[details] 20 [details]", ()=>launch("all","[details] 20 [details]")),
-    button("[details] sol [details]", ()=>launch("rescore",`[details] ${run} [details]`)),
+    button("[details] sol [details]", ()=>launch("rescore","[details]")),
     button("[details]", async()=>{ await post("/stop"); poll(); }),
-    button("[details]", async()=>{ const s=await api("/job"); await refreshRuns(); if(s.run) await openRun(s.run); tab("main"); }),
+    button("[details]", async()=>{ await refreshRuns(); await openRun(LATEST); tab("main"); }),
     state, log);
 }
 
 // ---------- [details] ----------
 async function refreshRuns(){
-  const {runs}=await api("/runs");
-  $("runs").replaceChildren(...[...runs].reverse().map(n=>el("option","",n))); $("runs").value=run;
+  fillRuns((await api("/runs")).runs); $("runs").value=run;
 }
 async function drawCompare(){
   const {runs}=await api("/matrix"), recent=runs.slice(-8), table=el("table"), head=el("tr");

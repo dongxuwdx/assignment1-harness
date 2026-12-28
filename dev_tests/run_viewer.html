@@ -8,7 +8,7 @@
 :root{--bg:#f6f7f9;--card:#fff;--line:#dfe3e8;--text:#1f2630;--dim:#6a7482;--ok:#1a7f4b;--bad:#c0392b;--warn:#a76a00;--user:#e3effd;--agent:#fff;--tool:#f0f2f5}
 @media(prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1c2027;--line:#313843;--text:#e4e8ee;--dim:#96a0ae;--ok:#4cc38a;--bad:#ff7b6b;--warn:#e0a63a;--user:#1e3352;--agent:#222732;--tool:#191d23}}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.6 -apple-system,"PingFang SC",sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-columns:260px 1fr;height:100vh}
+body{margin:0;font:14px/1.6 -apple-system,"PingFang SC",sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-columns:300px 1fr;height:100vh}
 aside{border-right:1px solid var(--line);background:var(--card);overflow:auto;padding:12px}
 main{overflow:auto;padding:20px 28px}
 label.btn{display:block;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;cursor:pointer;margin-bottom:8px}
@@ -18,6 +18,8 @@ input[type=file]{display:none}
 .item:hover,.item.on{background:var(--tool)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--ok)}
 .item.fail .dot{background:var(--bad)}
+.item .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .ver{flex:none;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
 h1{font-size:19px;margin:0 0 4px}h2{font-size:14px;margin:22px 0 8px;color:var(--dim)}
 .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:8px 0}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.dim{color:var(--dim)}
@@ -95,18 +97,23 @@ async function load(fileList){
   }
   show(out);
 }
+const versionOf = r => r._run || run || "";
+// sim-20261228-084638 -> 12-28 08:46
+const versionLabel = name => { const m=name.match(/^sim-\d{4}(\d\d)(\d\d)-(\d\d)(\d\d)/); return m?`${m[1]}-${m[2]} ${m[3]}:${m[4]}`:name.replace(/^sim-/,""); };
 function show(out){
-  records = out.sort((a,b)=>(a.success-b.success)||a.persona_id.localeCompare(b.persona_id));
+  // [details]
+  records = out.sort((a,b)=>(a.success-b.success)||versionOf(b).localeCompare(versionOf(a))||a.persona_id.localeCompare(b.persona_id));
   const list=$("list"); list.replaceChildren();
   list.append(el("h2","",`${records.filter(r=>r.success).length} / ${records.length} [details] ${run}`));
   records.forEach(r=>{
     const item=el("div","item"+(r.success?"":" fail"));
-    item.append(el("span","dot"), el("span","",r.persona_id));
+    item.dataset.id=r.persona_id;
+    item.append(el("span","dot"), el("span","name",r.persona_id), el("span","ver",versionLabel(versionOf(r))));
     item.onclick=()=>{ store("viewer:lastRecord",r.persona_id); list.querySelectorAll(".item").forEach(x=>x.classList.remove("on")); item.classList.add("on"); render(r); };
     list.append(item);
   });
   const items=[...list.querySelectorAll(".item")], last=store("viewer:lastRecord");
-  if(records.length) (items.find(x=>x.textContent===last)||items[0]).click();
+  if(records.length) (items.find(x=>x.dataset.id===last)||items[0]).click();
   else $("main").replaceChildren(el("p","bad","[details] runs/sim-… [details]"));
 }
 
@@ -114,8 +121,8 @@ function store(key, value){ try{ if(value===undefined) return localStorage.getIt
 
 function render(r){
   const main=$("main"); main.replaceChildren();
-  const base=`viewer:${run}:${r.persona_id}`;
-  main.append(el("h1",r.success?"ok":"bad",`${r.success?"[details]":"[details]"} · ${r.persona_id}`), el("div","dim",r.category));
+  const base=`viewer:${r._run||run}:${r.persona_id}`;
+  main.append(el("h1",r.success?"ok":"bad",`${r.success?"[details]":"[details]"} · ${r.persona_id}`), el("div","dim",r.category+(r._run?" · [details] "+r._run:"")));
   const checks=el("div","box");
   (r.checks||[]).forEach(c=>checks.append(el("div",c.passed?"ok":"bad",`${c.passed?"✓":"✗"} ${c.type} — ${c.detail}`)));
   if(r.judge){
@@ -227,7 +234,7 @@ function chatPanel(r, base, note){
       const data=await post("/chat",{record:recordText(r,base),history:[...history,{role:"user",content:request}]});
       const found=data.reply.match(/\{[\s\S]*\}/); if(!found) throw new Error("[details]"+data.reply.slice(0,200));
       const c=JSON.parse(found[0]);
-      saveConclusion(r.persona_id,{mine:note.value,verdict:c.verdict,cause:c.cause,change:c.change,why:c.why,run});
+      saveConclusion(r.persona_id,{mine:note.value,verdict:c.verdict,cause:c.cause,change:c.change,why:c.why,run:r._run||run});
       status.textContent=""; drawCard();
     }catch(e){ status.textContent="[details]"+e.message; }
     sum.disabled=false;
@@ -242,19 +249,29 @@ async function api(path){
   const res=await fetch("http://127.0.0.1:8765"+path,{headers:{"X-Viewer-Token":window.VIEWER_TOKEN}});
   const data=await res.json(); if(!res.ok) throw new Error(data.error||res.status); return data;
 }
+const LATEST="[details]";
+// [details]
+async function fetchRecords(name){
+  if(name!==LATEST) return (await api("/records?run="+encodeURIComponent(name))).records;
+  const merged=new Map();
+  for(const n of (await api("/runs")).runs)
+    (await api("/records?run="+encodeURIComponent(n))).records.forEach(r=>merged.set(r.persona_id,{...r,_run:n}));
+  return [...merged.values()];
+}
+function fillRuns(runs){ $("runs").replaceChildren(...[LATEST,...[...runs].reverse()].map(n=>el("option","",n))); }
 async function openRun(name){
-  const data=await api("/records?run="+encodeURIComponent(name));
-  run=name; store("viewer:lastRun",name); $("runs").value=name; show(data.records);
+  const data=await fetchRecords(name);
+  run=name; $("runs").value=name; show(data);
 }
 async function init(){
   if(!window.VIEWER_TOKEN) return;
   try{
     const {runs}=await api("/runs"); if(!runs.length) return;
     const select=$("runs"); select.hidden=false;
-    [...runs].reverse().forEach(n=>select.append(el("option","",n)));
-    select.onchange=()=>openRun(select.value);
-    const last=store("viewer:lastRun");
-    await openRun(runs.includes(last)?last:runs[runs.length-1]);
+    fillRuns(runs);
+    select.onchange=()=>{ store("viewer:pickedRun",select.value); openRun(select.value); };
+    const last=store("viewer:pickedRun");
+    await openRun(runs.includes(last)?last:LATEST);
   }catch(e){ $("main").prepend(el("p","bad","[details]"+e.message+"[details]")); }
 }
 init();
