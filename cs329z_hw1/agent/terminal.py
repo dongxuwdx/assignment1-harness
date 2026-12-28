@@ -17,7 +17,7 @@ def _format(result) -> str:
     return "\n".join(parts)
 
 
-def _shorten(text: str, config) -> str:
+def _shorten(text: str, config, full: str = "") -> str:
     limit = min(2000, config.context_budget // 6) * 4
     if len(text) <= limit:
         return text
@@ -26,7 +26,7 @@ def _shorten(text: str, config) -> str:
     name = f"output_{next(_counter)}.txt"
     while (workspace / name).exists():
         name = f"output_{next(_counter)}.txt"
-    (workspace / name).write_text(text, encoding="utf-8")
+    (workspace / name).write_text(full or text, encoding="utf-8")
 
     note = (
         f"\n\n[... output truncated: {len(text)} characters in total. "
@@ -41,7 +41,7 @@ def run_command(cmd: str, config) -> str:
     result = sandbox.run_terminal(
         cmd, workspace=config.workspace, timeout=config.terminal_timeout
     )
-    shown = _shorten(_format(result), config)
+    shown = _shorten(_format(result), config, result.stdout)
     if result.rejected or result.timed_out or result.exit_code != 0:
         raise RuntimeError(shown)
     return shown
