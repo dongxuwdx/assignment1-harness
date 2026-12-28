@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Evaluation Transcript Viewer</title>
+<title>[details]</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--line:#dfe3e8;--text:#1f2630;--dim:#6a7482;--ok:#1a7f4b;--bad:#c0392b;--warn:#a76a00;--user:#e3effd;--agent:#fff;--tool:#f0f2f5}
 @media(prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1c2027;--line:#313843;--text:#e4e8ee;--dim:#96a0ae;--ok:#4cc38a;--bad:#ff7b6b;--warn:#e0a63a;--user:#1e3352;--agent:#222732;--tool:#191d23}}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.6 -apple-system,sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-columns:300px 1fr;height:100vh}
+body{margin:0;font:14px/1.6 -apple-system,"PingFang SC",sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-columns:300px 1fr;height:100vh}
 aside{border-right:1px solid var(--line);background:var(--card);overflow:auto;padding:12px}
 main{overflow:auto;padding:20px 28px}
 label.btn{display:block;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;cursor:pointer;margin-bottom:8px}
@@ -61,28 +61,28 @@ select{width:100%;padding:7px;border-radius:8px;border:1px solid var(--line);bac
 <body>
 <aside>
   <select id="runs" hidden></select>
-  <label class="btn">Select run directory runs/sim-...<input type="file" id="dir" webkitdirectory></label>
-  <label class="btn">Or select .json files<input type="file" id="files" multiple accept=".json"></label>
-  <label class="toggle"><input type="checkbox" id="showHints"> Show reference notes (try analyzing first)</label>
+  <label class="btn">[details] runs/sim-…<input type="file" id="dir" webkitdirectory></label>
+  <label class="btn">[details] .json [details]<input type="file" id="files" multiple accept=".json"></label>
+  <label class="toggle"><input type="checkbox" id="showHints"> [details]</label>
   <div id="list"></div>
 </aside>
 <main>
 <nav id="tabs" hidden></nav>
 <div id="edit" hidden></div><div id="runner" hidden></div><div id="compare" hidden></div>
-<div id="main"><p class="dim">Select a run directory on the left. Files are read locally in the browser and never uploaded.</p>
-<p class="dim">4-step analysis: (1) Which check failed (2) Read from the start to find the first wrong turn (3) What did the model see or miss (4) Fix prompt, tool description, or code.</p></div>
+<div id="main"><p class="dim">[details]</p>
+<p class="dim">[details]① [details] ② [details] ③ [details] ④ [details]</p></div>
 </main>
 <script src="viewer_token.js"></script>
 <script>
 "use strict";
-// Reference notes for failed scenarios in the 2026-12-28 run: [task, how to match the failing step, explanation]
+// 2026-12-28 [details][[details], [details], [details]]
 const HINTS = {
- "coding-no-python": [e => e.type==="tool_call" && e.name==="search_emails", "The denial message suggested grep, wc, or jq, yet the agent switched to email search. Search only returns a subset of emails, so it cannot count all of them."],
- "coding-big-listing": [e => e.type==="assistant" && /can.t (determine|retrieve)/.test(e.content), "The full listing is in output_1.txt; it could run another command to read it. 'You told me not to access files' comes from the line added by local codex_cli.py. Also, the saved file has two extra header lines that shift line numbers."],
- "memory-my-team": [e => e.type==="tool_call" && e.name==="email_qa", "Managers and headcount live in company docs (org chart), but it only checked emails without trying search_docs."],
- "memory-corrected-number": [e => e.type==="assistant" && e.content.includes("30918 and"), "Both old and new memories exist; the prompt didn't say newer facts override older ones."],
- "clarify-meal-limit": [e => e.type==="assistant" && !e.content.includes("<tool_call>"), "Answered directly without calling ask_user to clarify the missing destination, leading to vague follow-up answers."],
- "doc-customer-dinner": [e => e.type==="assistant" && e.content.includes("$820"), "The August finance memo was already in the previous search results, but the model concluded without opening it with read_doc."],
+ "coding-no-python": [e => e.type==="tool_call" && e.name==="search_emails", "[details] grep[details]wc [details] jq[details]"],
+ "coding-big-listing": [e => e.type==="assistant" && /can.t (determine|retrieve)/.test(e.content), "[details] output_1.txt[details]“[details]”[details] codex_cli.py [details]"],
+ "memory-my-team": [e => e.type==="tool_call" && e.name==="email_qa", "[details] search_docs[details]"],
+ "memory-corrected-number": [e => e.type==="assistant" && e.content.includes("30918 and"), "[details]"],
+ "clarify-meal-limit": [e => e.type==="assistant" && !e.content.includes("<tool_call>"), "[details] ask_user [details]"],
+ "doc-customer-dinner": [e => e.type==="assistant" && e.content.includes("$820"), "[details] 8 [details] read_doc [details]"],
 };
 let records = [], run = "";
 
@@ -101,10 +101,10 @@ const versionOf = r => r._run || run || "";
 // sim-20261228-084638 -> 12-28 08:46
 const versionLabel = name => { const m=name.match(/^sim-\d{4}(\d\d)(\d\d)-(\d\d)(\d\d)/); return m?`${m[1]}-${m[2]} ${m[3]}:${m[4]}`:name.replace(/^sim-/,""); };
 function show(out){
-  // Failed scenarios first; then newest run first
+  // [details]
   records = out.sort((a,b)=>(a.success-b.success)||versionOf(b).localeCompare(versionOf(a))||a.persona_id.localeCompare(b.persona_id));
   const list=$("list"); list.replaceChildren();
-  list.append(el("h2","",`${records.filter(r=>r.success).length} / ${records.length} passed ${run}`));
+  list.append(el("h2","",`${records.filter(r=>r.success).length} / ${records.length} [details] ${run}`));
   records.forEach(r=>{
     const item=el("div","item"+(r.success?"":" fail"));
     item.dataset.id=r.persona_id;
@@ -114,7 +114,7 @@ function show(out){
   });
   const items=[...list.querySelectorAll(".item")], last=store("viewer:lastRecord");
   if(records.length) (items.find(x=>x.dataset.id===last)||items[0]).click();
-  else $("main").replaceChildren(el("p","bad","No transcripts found; please select a runs/sim-... directory."));
+  else $("main").replaceChildren(el("p","bad","[details] runs/sim-… [details]"));
 }
 
 function store(key, value){ try{ if(value===undefined) return localStorage.getItem(key); localStorage.setItem(key,value); }catch(e){ return null; } }
@@ -122,38 +122,38 @@ function store(key, value){ try{ if(value===undefined) return localStorage.getIt
 function render(r){
   const main=$("main"); main.replaceChildren();
   const base=`viewer:${r._run||run}:${r.persona_id}`;
-  main.append(el("h1",r.success?"ok":"bad",`${r.success?"PASS":"FAIL"} · ${r.persona_id}`), el("div","dim",r.category+(r._run?" · from "+r._run:"")));
+  main.append(el("h1",r.success?"ok":"bad",`${r.success?"[details]":"[details]"} · ${r.persona_id}`), el("div","dim",r.category+(r._run?" · [details] "+r._run:"")));
   const checks=el("div","box");
-  (r.checks||[]).forEach(c=>checks.append(el("div",c.passed?"ok":"bad",`${c.passed?"✓":"✗"} ${c.type} - ${c.detail}`)));
+  (r.checks||[]).forEach(c=>checks.append(el("div",c.passed?"ok":"bad",`${c.passed?"✓":"✗"} ${c.type} — ${c.detail}`)));
   if(r.judge){
-    checks.append(el("div",r.judge.passed?"ok":"bad",`${r.judge.passed?"✓":"✗"} Judge - ${r.judge.reason}`));
-    if(r.judge.raw){ const d=el("details"); d.append(el("summary","","Full judge response"), el("pre","",r.judge.raw)); checks.append(d); }
+    checks.append(el("div",r.judge.passed?"ok":"bad",`${r.judge.passed?"✓":"✗"} [details] — ${r.judge.reason}`));
+    if(r.judge.raw){ const d=el("details"); d.append(el("summary","","[details]"), el("pre","",r.judge.raw)); checks.append(d); }
   }
   if(r.error) checks.append(el("pre","bad",r.error));
-  main.append(el("h2","","1. Which check failed"), checks, el("h2","","2. Execution flow (click a node to jump; mark divergence points in the transcript)"));
+  main.append(el("h2","","① [details]"), checks, el("h2","","② [details]"));
 
   const flows=el("div"), chat=el("div"); main.append(flows, chat);
   const hint=!r.success && HINTS[r.persona_id];
   let hinted=false;
   r.sessions.forEach((s,si)=>{
     const flow=el("div","box flow");
-    flows.append(el("div","dim",`Session ${si+1} · ${s.mode} mode · ending ${s.ending}`), flow);
-    chat.append(el("h2","",`Session ${si+1} Transcript`));
+    flows.append(el("div","dim",`[details] ${si+1} · ${s.mode} [details] · [details] ${s.ending}`), flow);
+    chat.append(el("h2","",`[details] ${si+1} [details]`));
     let first=true;
     s.transcript.forEach((e,i)=>{
-      // Skip assistant turns that only contain a tool_call; the call box below shows it
+      // [details]“[details]”[details]
       if(e.type==="assistant" && e.content.trim().startsWith("<tool_call>")) return;
       let cls=e.type, who, body, short;
-      if(e.type==="user"){ who="User"; body=e.content; short="User"; }
-      else if(e.type==="assistant"){ who="Agent Reply"; body=e.content; short="Reply"; }
-      else if(e.type==="tool_call"){ cls="call"; who="Call "+e.name; body=JSON.stringify(e.args,null,1); short=e.name; }
-      else if(e.type==="tool_result"){ cls="result"; who=`Result · ${e.status}`; body=e.content; short=e.status==="ok"?null:e.status; if(e.status!=="ok") cls+=" fail"; }
-      else { cls="result fail"; who="Error"; body=e.content; short="Format error"; }
+      if(e.type==="user"){ who="[details]"; body=e.content; short="[details]"; }
+      else if(e.type==="assistant"){ who="Agent [details]"; body=e.content; short="[details]"; }
+      else if(e.type==="tool_call"){ cls="call"; who="[details] "+e.name; body=JSON.stringify(e.args,null,1); short=e.name; }
+      else if(e.type==="tool_result"){ cls="result"; who=`[details] · ${e.status}`; body=e.content; short=e.status==="ok"?null:e.status; if(e.status!=="ok") cls+=" fail"; }
+      else { cls="result fail"; who="[details]"; body=e.content; short="[details]"; }
 
       const msg=el("div","msg "+cls), head=el("div","who"), mark=el("button");
       head.append(el("span","",who), mark);
       msg.append(head);
-      if(body.length>600){ msg.append(el("div","",body.slice(0,600)+" ...")); const d=el("details"); d.append(el("summary","",`Show all (${body.length} chars)`), el("pre","",body)); msg.append(d); }
+      if(body.length>600){ msg.append(el("div","",body.slice(0,600)+" …")); const d=el("details"); d.append(el("summary","",`[details]${body.length} [details]`), el("pre","",body)); msg.append(d); }
       else msg.append(el("div","",body));
       chat.append(msg);
 
@@ -166,27 +166,27 @@ function render(r){
         flow.append(node);
       }
       const key=`${base}:${si}:${i}`;
-      const paint=()=>{ const on=store(key)==="1"; msg.classList.toggle("off",on); node&&node.classList.toggle("off",on); mark.textContent=on?"Unmark":"Mark divergence"; };
+      const paint=()=>{ const on=store(key)==="1"; msg.classList.toggle("off",on); node&&node.classList.toggle("off",on); mark.textContent=on?"[details]":"[details]"; };
       mark.onclick=()=>{ store(key, store(key)==="1"?"0":"1"); paint(); };
       paint();
 
       if(hint && !hinted && (r.sessions.length===1 || si===r.sessions.length-1) && hint[0](e)){
-        hinted=true; chat.insertBefore(el("div","hint","Reference note (diverged here): "+hint[1]), msg);
+        hinted=true; chat.insertBefore(el("div","hint","[details]"+hint[1]), msg);
       }
     });
   });
-  main.append(el("h2","","Analyze with Codex"), chatPanel(r, base));
+  main.append(el("h2","","[details] Codex [details]"), chatPanel(r, base));
 }
 
-// Transcript sent to Codex: long outputs truncated, student divergence marks included
+// [details] Codex [details]
 function recordText(r, base){
-  const lines=[`Task ${r.persona_id}, result ${r.success?"PASS":"FAIL"}`, "Checks:"];
-  (r.checks||[]).forEach(c=>lines.push(`  ${c.passed?"PASS":"FAIL"} ${c.type}: ${c.detail}`));
-  if(r.judge) lines.push("Judge: "+r.judge.reason, r.judge.raw||"");
+  const lines=[`[details] ${r.persona_id}[details] ${r.success?"[details]":"[details]"}`, "[details]"];
+  (r.checks||[]).forEach(c=>lines.push(`  ${c.passed?"[details]":"[details]"} ${c.type}: ${c.detail}`));
+  if(r.judge) lines.push("[details]"+r.judge.reason, r.judge.raw||"");
   r.sessions.forEach((s,si)=>{
-    lines.push(`--- Session ${si+1} (${s.mode}, ending ${s.ending})`);
+    lines.push(`--- [details] ${si+1}[details]${s.mode}[details] ${s.ending}[details]`);
     s.transcript.forEach((e,i)=>{
-      const mark=store(`${base}:${si}:${i}`)==="1"?"[STUDENT MARKED DIVERGENCE] ":"";
+      const mark=store(`${base}:${si}:${i}`)==="1"?"[details]":"";
       const body=e.type==="tool_call"?`${e.name} ${JSON.stringify(e.args)}`:(e.content||"");
       lines.push(`${mark}${e.type}${e.status?"("+e.status+")":""}: ${body.slice(0,10000)}`);
     });
@@ -194,7 +194,7 @@ function recordText(r, base){
   return lines.join("\n");
 }
 
-// Notes and chats are keyed by task so they survive reruns in new directories; merge legacy run+task keys on first read
+// [details]“[details]+[details]”[details]
 function carryOver(persona){
   try{
     const old=kind=>Object.keys(localStorage).filter(k=>k.startsWith("viewer:sim") && k.endsWith(`:${persona}:${kind}`)).sort();
@@ -210,71 +210,71 @@ function carryOver(persona){
 }
 
 function chatPanel(r, base){
-  const box=el("div"), log=el("div"), input=el("textarea"), ask=el("button","send","Send"), clear=el("button","send","Clear chat"), status=el("div","dim");
+  const box=el("div"), log=el("div"), input=el("textarea"), ask=el("button","send","[details]"), clear=el("button","send","[details]"), status=el("div","dim");
   carryOver(r.persona_id);
   const key="viewer:chat:"+r.persona_id, noteKey="viewer:note:"+r.persona_id;
   let history=[]; try{ history=JSON.parse(store(key)||"[]"); }catch(e){}
-  // Before starting a chat, the draft in the input box is saved as "my analysis"
+  // [details]“[details]”[details]
   const mine=()=>history.filter(m=>m.role==="user").map(m=>m.content).join("\n") || input.value.trim();
   const reset=()=>{
     input.value=history.length?"":(store(noteKey)||"");
-    input.placeholder=history.length?"Reply to its question or ask a follow-up... (Enter to send, Shift+Enter for newline)"
-      :"Write your analysis first: what did the model see or miss? What do you plan to change?\nOr click Send directly for a hint. (Enter to send, Shift+Enter for newline)";
+    input.placeholder=history.length?"[details]…[details]Shift+[details]"
+      :"[details]\n[details]“[details]”[details]Shift+[details]";
   };
   input.oninput=()=>{ if(!history.length) store(noteKey,input.value); };
-  const paint=()=>{ log.replaceChildren(); history.forEach(m=>{ const d=el("div","msg "+(m.role==="user"?"user":"")); d.append(el("div","who",m.role==="user"?"Me":"Codex"), el("div","",m.content)); log.append(d); }); };
+  const paint=()=>{ log.replaceChildren(); history.forEach(m=>{ const d=el("div","msg "+(m.role==="user"?"user":"")); d.append(el("div","who",m.role==="user"?"[details]":"Codex"), el("div","",m.content)); log.append(d); }); };
   async function send(text){
-    if(!text.trim()){ if(history.length) return; text="I'm not sure how to analyze this yet; please give me a hint on where to start."; }
-    if(!window.VIEWER_TOKEN){ status.textContent="Not connected to local server. Run uv run python dev_tests/viewer_server.py and refresh."; return; }
+    if(!text.trim()){ if(history.length) return; text="[details]"; }
+    if(!window.VIEWER_TOKEN){ status.textContent="[details] uv run python dev_tests/viewer_server.py[details]"; return; }
     const next=[...history,{role:"user",content:text.trim()}];
-    ask.disabled=true; status.textContent="Codex is thinking (usually takes ~30s)...";
+    ask.disabled=true; status.textContent="Codex [details]…";
     try{
       const res=await fetch("http://127.0.0.1:8765/chat",{method:"POST",headers:{"Content-Type":"application/json","X-Viewer-Token":window.VIEWER_TOKEN},body:JSON.stringify({persona:r.persona_id,record:recordText(r,base),history:next})});
       const data=await res.json();
       if(!res.ok) throw new Error(data.error||res.status);
       history=[...next,{role:"assistant",content:data.reply}]; store(key,JSON.stringify(history)); status.textContent=""; reset(); paint();
-    }catch(e){ status.textContent="Error: "+e.message; }
+    }catch(e){ status.textContent="[details]"+e.message; }
     ask.disabled=false;
   }
   ask.onclick=()=>send(input.value);
-  // Enter sends, Shift+Enter inserts newline; ignore IME composition Enter
+  // [details]Shift+[details]
   input.onkeydown=e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){ e.preventDefault(); if(!ask.disabled) send(input.value); } };
-  clear.onclick=()=>{ history=[]; store(key,"[]"); store(noteKey,""); reset(); paint(); status.textContent="Chat cleared. Conclusions and disk logs are kept."; };
+  clear.onclick=()=>{ history=[]; store(key,"[]"); store(noteKey,""); reset(); paint(); status.textContent="[details]"; };
   paint();
-  const card=el("div"), sum=el("button","send","Summarize conclusion");
+  const card=el("div"), sum=el("button","send","[details]");
   const drawCard=()=>card.replaceChildren(conclusionCard(r.persona_id));
   sum.onclick=async()=>{
-    if(!window.VIEWER_TOKEN){ status.textContent="Not connected to local server."; return; }
-    sum.disabled=true; status.textContent="Codex is summarizing conclusion...";
-    const request="Give the final verdict directly without further coaching. "+(mine()?"My analysis:\n"+mine():"I didn't write an analysis.")+(loadRounds(r.persona_id).length?"\nPrevious rounds and rerun results (do not repeat failed fixes verbatim):\n"+pastRounds(r.persona_id):"")+
-      '\nOutput a single JSON object only, no extra text: {"verdict":"agree" | "revise" | "insufficient evidence","cause":"root cause in 1-2 sentences","change":"general rule to add to prompts or code fix, specifying which file","why":"evidence from the transcript supporting agreement or revision"}';
+    if(!window.VIEWER_TOKEN){ status.textContent="[details]"; return; }
+    sum.disabled=true; status.textContent="Codex [details]…";
+    const request="[details]"+(mine()?"[details]\n"+mine():"[details]")+(loadRounds(r.persona_id).length?"\n[details]\n"+pastRounds(r.persona_id):"")+
+      '\n[details] JSON[details]{"verdict":"[details]" [details] "[details]" [details] "[details]","cause":"[details]","change":"[details]","why":"[details]"}';
     try{
-      const data=await post("/chat",{persona:r.persona_id,kind:"summarize conclusion",record:recordText(r,base),history:[...history,{role:"user",content:request}]});
-      const found=data.reply.match(/\{[\s\S]*\}/); if(!found) throw new Error("Invalid JSON format, try again. Raw: "+data.reply.slice(0,200));
+      const data=await post("/chat",{persona:r.persona_id,kind:"[details]",record:recordText(r,base),history:[...history,{role:"user",content:request}]});
+      const found=data.reply.match(/\{[\s\S]*\}/); if(!found) throw new Error("[details]"+data.reply.slice(0,200));
       const c=JSON.parse(found[0]);
       saveConclusion(r.persona_id,{mine:mine(),verdict:c.verdict,cause:c.cause,change:c.change,why:c.why,run:r._run||run});
       status.textContent=""; drawCard();
-    }catch(e){ status.textContent="Error: "+e.message; }
+    }catch(e){ status.textContent="[details]"+e.message; }
     sum.disabled=false;
   };
   api("/matrix").then(m=>{ allRuns=m.runs; drawCard(); }).catch(()=>{});
   drawCard(); reset(); paint();
-  // Restore from disk if localStorage is empty (e.g. new browser/cleared cache), unless user explicitly cleared chat
+  // [details]“[details]”[details]
   if(store(key)===null && window.VIEWER_TOKEN) api("/talks?persona="+encodeURIComponent(r.persona_id)).then(({talks})=>{
-    const saved=talks.filter(t=>t.kind==="discussion"||t.kind==="imported discussion").flatMap(t=>[{role:"user",content:t.asked},{role:"assistant",content:t.reply}]);
+    const saved=talks.filter(t=>t.kind==="[details]"||t.kind==="[details]").flatMap(t=>[{role:"user",content:t.asked},{role:"assistant",content:t.reply}]);
     if(saved.length && !history.length){ history=saved; store(key,JSON.stringify(history)); reset(); paint(); }
   }).catch(()=>{});
-  box.append(log, input, ask, sum, clear, status, el("h2","","3. Conclusion"), card, talkHistory(r.persona_id));
+  box.append(log, input, ask, sum, clear, status, el("h2","","③ [details]"), card, talkHistory(r.persona_id));
   return box;
 }
 
-// Auto-load last viewed run (or latest) when local server is running
+// [details]
 async function api(path){
   const res=await fetch("http://127.0.0.1:8765"+path,{headers:{"X-Viewer-Token":window.VIEWER_TOKEN}});
   const data=await res.json(); if(!res.ok) throw new Error(data.error||res.status); return data;
 }
-const LATEST="All scenarios (latest each)";
-// Partial rerun directories only have a few scenarios, so merge runs by default (newer overrides older)
+const LATEST="[details]";
+// [details]
 async function fetchRecords(name){
   if(name!==LATEST) return (await api("/records?run="+encodeURIComponent(name))).records;
   const merged=new Map();
@@ -296,9 +296,9 @@ async function init(){
     select.onchange=()=>{ store("viewer:pickedRun",select.value); openRun(select.value); };
     const last=store("viewer:pickedRun");
     await openRun(runs.includes(last)?last:LATEST);
-  }catch(e){ $("main").prepend(el("p","bad","Auto-load failed: "+e.message+". Make sure the local server is running and refresh.")); }
+  }catch(e){ $("main").prepend(el("p","bad","[details]"+e.message+"[details]")); }
 }
-// Wait for viewer_app.js to load before rendering (conclusionCard is defined there)
+// [details] viewer_app.js [details]
 addEventListener("DOMContentLoaded", init);
 $("dir").onchange=e=>load(e.target.files);
 $("files").onchange=e=>load(e.target.files);

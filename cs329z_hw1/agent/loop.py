@@ -17,7 +17,7 @@ SYSTEM_PROMPT = (
     "In the answer, retain verified findings and state unresolved conditions separately. "
     "If a tool result is truncated and information needed to answer may be missing, retrieve the full output or run a focused follow-up query before answering. "
     "For an Nth-item request, apply the requested filters and ordering to the underlying records, then select the Nth record. Do not count headers or display line numbers as records. "
-    " You access files and data by writing a tool call. If a result was truncated and the user "
+    "You access files and data by writing a tool call. If a result was truncated and the user "
     "asks about the omitted part, call run_terminal on the saved file instead of saying you cannot."
 )
 

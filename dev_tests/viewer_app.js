@@ -1,4 +1,4 @@
-// Edit prompts, Runner, and Compare tabs. Depends on el, $, api, openRun, records, store from run_viewer.html.
+// [details] run_viewer.html [details] el[details]$[details]api[details]openRun[details]records[details]store[details]
 "use strict";
 
 const FILES = {"agent/loop.py":["SYSTEM_PROMPT","SAFETY_PROMPT","MEMORY_PROMPT","Facts saved"], "agent/tools.py":["DESCRIPTIONS","\"email_qa\":","\"search_docs\":","\"run_terminal\":","\"remember\":"], "agent/memory.py":["def prompt_block","def search_facts"], "agent/terminal.py":["def _format","def _shorten"]};
@@ -16,157 +16,157 @@ function tab(name){
   if(name==="runner") drawPicker();
 }
 
-// ---------- Edit Prompts ----------
+// ---------- [details] ----------
 let file="agent/loop.py", version="", dirty=false;
-const code=el("textarea","code"), msg=el("div"), notes=el("div"), link=el("a","dim","Open in VS Code"), jumps=el("div"), pick=el("select"), diffBox=el("pre","log"), advice=el("div");
+const code=el("textarea","code"), msg=el("div"), notes=el("div"), link=el("a","dim","[details] VS Code [details]"), jumps=el("div"), pick=el("select"), diffBox=el("pre","log"), advice=el("div");
 
 function fill(data){
   code.value=data.text; version=data.version; dirty=false;
   link.href="vscode://file"+data.path;
-  jumps.replaceChildren(...FILES[file].map(mark=>button("Jump to "+mark.replace(/["':]|def /g,""), ()=>{
+  jumps.replaceChildren(...FILES[file].map(mark=>button("[details] "+mark.replace(/["':]|def /g,""), ()=>{
     const at=code.value.indexOf(mark); if(at<0) return;
     code.focus(); code.setSelectionRange(at, at);
     const line=code.value.slice(0,at).split("\n").length;
     code.scrollTop=Math.max(0,(line-3)*parseFloat(getComputedStyle(code).lineHeight));
   })));
 }
-async function reload(){ fill(await api("/file?name="+encodeURIComponent(file))); msg.textContent=""; diffBox.textContent=(await api("/diff")).diff||"(No changes since last commit)"; }
+async function reload(){ fill(await api("/file?name="+encodeURIComponent(file))); msg.textContent=""; diffBox.textContent=(await api("/diff")).diff||"[details]"; }
 async function save(){
   fill(await post("/save",{name:file, text:code.value, version}));
-  msg.className="ok"; msg.textContent="Saved. Next, click 'Run non-live tests'.";
+  msg.className="ok"; msg.textContent="[details]“[details] live [details]”[details]";
   diffBox.textContent=(await api("/diff")).diff;
 }
-// ---------- Conclusions: stored per task across runs; verified by subsequent reruns ----------
+// ---------- [details] ----------
 let allRuns=[];
-// Append per round; migrate older single-entry records as round 1
+// [details] 1 [details]
 const loadRounds = id => { try{ const v=JSON.parse(store("viewer:concl:"+id)||"[]"); return Array.isArray(v)?v:[v]; }catch(e){ return []; } };
 const storeRounds = (id, rounds) => store("viewer:concl:"+id, JSON.stringify(rounds));
 const loadConclusion = id => loadRounds(id).at(-1) || null;
-const saveConclusion = (id, c) => storeRounds(id, [...loadRounds(id), {...c, at:new Date().toLocaleString("en-US",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})}]);
+const saveConclusion = (id, c) => storeRounds(id, [...loadRounds(id), {...c, at:new Date().toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})}]);
 
-// A round's conclusion is verified by reruns after it and before the next round
+// [details]
 function verifyState(id, rounds, n){
   const c=rounds[n], next=rounds[n+1];
   const tried=allRuns.filter(r=>r.run>c.run && (!next || r.run<=next.run) && id in r.results);
-  if(!tried.length) return ["dim", next?"Replaced before rerun":"Pending verification: rerun this scenario after editing"];
+  if(!tried.length) return ["dim", next?"[details]":"[details]"];
   const passed=tried.filter(r=>r.results[id]).length, last=tried[tried.length-1].results[id];
-  return last ? ["ok",`Rerun passed (${tried.length} runs in this round, ${passed} passed)`]
-              : ["bad",`Rerun still failed (${tried.length} runs in this round, ${passed} passed)`];
+  return last ? ["ok",`[details] ${tried.length} [details] ${passed} [details]`]
+              : ["bad",`[details] ${tried.length} [details] ${passed} [details]`];
 }
 
-// Sent to Codex so it knows which fixes were already tried
-const pastRounds = id => loadRounds(id).map((c,n,all)=>`Round ${n+1}: cause ${c.cause}; fix ${c.change}; result ${verifyState(id,all,n)[1]}`).join("\n");
+// [details] Codex[details]
+const pastRounds = id => loadRounds(id).map((c,n,all)=>`[details] ${n+1} [details] ${c.cause}[details] ${c.change}[details] ${verifyState(id,all,n)[1]}`).join("\n");
 
 function conclusionCard(id){
   const card=el("div","box"), rounds=loadRounds(id);
   card.append(el("b","",id));
-  if(!rounds.length){ card.append(el("div","dim","No conclusions yet. Discuss on the Analyze tab and click 'Summarize conclusion'.")); return card; }
+  if(!rounds.length){ card.append(el("div","dim","[details]“[details]”[details]")); return card; }
   for(let n=rounds.length-1; n>=0; n--){
     const c=rounds[n], latest=n===rounds.length-1, [cls,text]=verifyState(id,rounds,n);
     const round=el("details"); round.open=latest;
-    round.append(el("summary",cls,`Round ${n+1}${c.at?" · "+c.at:""} · ${text}`), el("div","dim",`Codex verdict on your analysis: ${c.verdict}. ${c.why||""}`));
-    for(const [key,label] of [["cause","Cause"],["change","Fix"]]){
+    round.append(el("summary",cls,`[details] ${n+1} [details]${c.at?" · "+c.at:""} · ${text}`), el("div","dim",`Codex [details]${c.verdict}[details]${c.why||""}`));
+    for(const [key,label] of [["cause","[details]"],["change","[details]"]]){
       const area=el("textarea"); area.value=c[key]||""; area.style.minHeight="56px";
       area.oninput=()=>{ c[key]=area.value; storeRounds(id,rounds); };
-      round.append(el("div","dim",label+(latest?" (editable if you disagree)":"")), area);
+      round.append(el("div","dim",label+(latest?"[details]":"")), area);
     }
-    if(c.mine){ const d=el("details"); d.append(el("summary","","My original analysis"), el("pre","",c.mine)); round.append(d); }
+    if(c.mine){ const d=el("details"); d.append(el("summary","","[details]"), el("pre","",c.mine)); round.append(d); }
     card.append(round);
   }
   return card;
 }
 
-// Only show the scenario selected on the left
+// [details]
 async function drawNotes(){
   allRuns=(await api("/matrix")).runs;
   const selected=document.querySelector(".item.on");
-  notes.replaceChildren(selected?conclusionCard(selected.dataset.id):el("div","dim","Select a scenario on the left first."));
+  notes.replaceChildren(selected?conclusionCard(selected.dataset.id):el("div","dim","[details]"));
 }
-// Update conclusions when clicking a scenario on the left
+// [details]
 $("list").addEventListener("click", ()=>{ if(!$("edit").hidden) drawNotes(); if(!$("runner").hidden) drawPicker(); });
-// Left: your issue or current wording; Right: suggested wording
+// [details]
 async function checkWording(){
   const d=(await api("/diff")).diff, selected=document.querySelector(".item.on");
   const c=selected&&loadConclusion(selected.dataset.id);
   if(selected) carryOver(selected.dataset.id);
   const note=selected?store("viewer:note:"+selected.dataset.id):"";
-  if(!d && !c && !note){ advice.textContent="Nothing to review yet: edit prompts or write an analysis on the Analyze tab first."; return; }
-  advice.textContent="Codex is reviewing...";
-  const record=`Current task: ${selected?selected.dataset.id:"none"}\nStudent analysis: ${note||"none"}\nPast rounds:\n${c?pastRounds(selected.dataset.id):"none"}\nStudent source diff:\n${d||"no edits yet"}`;
-  const request='Review my wording. If there is a diff, check each change; otherwise suggest what to write based on my analysis. Keep rules general, not task-specific, and avoid conflicting with existing prompts. Output JSON only, no extra text: [{"mine":"my current wording or the issue I want to solve, quoting source","issue":"what is wrong in 1-2 sentences, or OK if fine","file":"which file and constant to edit","suggest":"suggested English text ready to paste into the prompt"}]';
-  const r=await post("/chat",{persona:selected?.dataset.id||"",kind:"check wording",record, history:[{role:"user",content:request}]});
+  if(!d && !c && !note){ advice.textContent="[details]"; return; }
+  advice.textContent="Codex [details]…";
+  const record=`[details]${selected?selected.dataset.id:"[details]"}\n[details]${note||"[details]"}\n[details]\n${c?pastRounds(selected.dataset.id):"[details]"}\n[details]\n${d||"[details]"}`;
+  const request='[details] JSON[details][{"mine":"[details]","issue":"[details] [details]","file":"[details]","suggest":"[details]"}]';
+  const r=await post("/chat",{persona:selected?.dataset.id||"",kind:"[details]",record, history:[{role:"user",content:request}]});
   const found=r.reply.match(/\[[\s\S]*\]/);
   let rows; try{ rows=JSON.parse(found[0]); }catch(e){ advice.replaceChildren(el("div","msg",r.reply)); return; }
   advice.replaceChildren(...rows.map(x=>{
     const pair=el("div","pair"), left=el("div","box"), right=el("div","box");
-    left.append(el("div","dim","My issue"), el("pre","",x.mine), el("div","bad",x.issue));
-    right.append(el("div","dim","Suggested wording -> "+x.file), el("pre","",x.suggest),
-      button("Copy (quoted, ready to paste)", ()=>navigator.clipboard.writeText("    "+JSON.stringify(x.suggest+" ")+"\n")));
+    left.append(el("div","dim","[details]"), el("pre","",x.mine), el("div","bad",x.issue));
+    right.append(el("div","dim","[details] → "+x.file), el("pre","",x.suggest),
+      button("[details]", ()=>navigator.clipboard.writeText("    "+JSON.stringify(x.suggest+" ")+"\n")));
     pair.append(left,right); return pair;
   }));
 }
-// Ask Codex for code edits based on conclusions: left=current, right=proposed; click to apply to editor, save to write to disk
+// [details] Codex [details]
 async function suggestCode(){
-  const selected=document.querySelector(".item.on"); if(!selected){ advice.textContent="Select a scenario on the left first."; return; }
+  const selected=document.querySelector(".item.on"); if(!selected){ advice.textContent="[details]"; return; }
   const id=selected.dataset.id, r=records.find(x=>x.persona_id===id); carryOver(id);
   const note=store("viewer:note:"+id), rounds=loadRounds(id);
-  advice.textContent="Codex is reading the code, this may take a minute or two..."; allRuns=(await api("/matrix")).runs;
-  const record=recordText(r, `viewer:${r._run||run}:${id}`)+`\nStudent analysis: ${note||"none"}\nPast rounds:\n${rounds.length?pastRounds(id):"none"}`;
-  const request='Provide code changes directly, ignoring any word limit. Only edit code when the issue is in code logic rather than solvable by prompt edits; keep changes minimal, general, and not task-specific. Only edit agent/loop.py, agent/tools.py, agent/memory.py, or agent/terminal.py. Output valid JSON only, no extra text: [{"file":"agent/xxx.py","why":"1-2 sentences","old":"exact original code to replace (including indentation), appearing once in the file","new":"replacement code"}]. Output [] if no code change is needed.';
-  const reply=(await post("/chat",{persona:id,kind:"suggest code",record,history:[{role:"user",content:request}]})).reply;
-  let rows; try{ rows=JSON.parse(reply.match(/\[[\s\S]*\]/)[0]); }catch(e){ advice.replaceChildren(el("div","bad","Invalid JSON format, try again."), el("pre","",reply)); return; }
-  if(!rows.length){ advice.textContent="Codex thinks this scenario only needs a prompt edit, not a code change."; return; }
+  advice.textContent="Codex [details]…"; allRuns=(await api("/matrix")).runs;
+  const record=recordText(r, `viewer:${r._run||run}:${id}`)+`\n[details]${note||"[details]"}\n[details]\n${rounds.length?pastRounds(id):"[details]"}`;
+  const request='[details] agent/loop.py[details]agent/tools.py[details]agent/memory.py[details]agent/terminal.py[details] JSON[details][{"file":"agent/xxx.py","why":"[details]","old":"[details]","new":"[details]"}][details] [][details]';
+  const reply=(await post("/chat",{persona:id,kind:"[details]",record,history:[{role:"user",content:request}]})).reply;
+  let rows; try{ rows=JSON.parse(reply.match(/\[[\s\S]*\]/)[0]); }catch(e){ advice.replaceChildren(el("div","bad","[details]"), el("pre","",reply)); return; }
+  if(!rows.length){ advice.textContent="Codex [details]"; return; }
   advice.replaceChildren(...rows.map(x=>{
     const pair=el("div","pair"), left=el("div","box"), right=el("div","box");
-    left.append(el("div","dim","Current code · "+x.file), el("pre","mono",x.old));
-    right.append(el("div","dim","Proposed change"), el("pre","mono",x.new), el("div","",x.why), button("Apply to editor", ()=>applyChange(x)));
+    left.append(el("div","dim","[details] · "+x.file), el("pre","mono",x.old));
+    right.append(el("div","dim","[details]"), el("pre","mono",x.new), el("div","",x.why), button("[details]", ()=>applyChange(x)));
     pair.append(left,right); return pair;
   }));
 }
 async function applyChange(x){
-  if(!FILES[x.file]) throw new Error("Cannot edit this file in the UI: "+x.file);
+  if(!FILES[x.file]) throw new Error("[details]"+x.file);
   if(x.file!==file){
-    if(dirty) throw new Error("Current file has unsaved changes; save first.");
+    if(dirty) throw new Error("[details]");
     file=x.file; pick.value=file; await reload();
   }
   const parts=code.value.split(x.old);
-  if(parts.length!==2) throw new Error(parts.length<2?"Original code did not match (file may have changed); regenerate.":"Snippet appears multiple times; edit manually.");
+  if(parts.length!==2) throw new Error(parts.length<2?"[details]":"[details]");
   code.value=parts.join(x.new); dirty=true;
-  msg.className="dim"; msg.textContent="Applied to editor (not written to disk yet). Review it, click 'Save' (syntax errors are rejected), then run tests.";
+  msg.className="dim"; msg.textContent="[details]“[details]”[details]";
   const at=parts[0].length; code.focus(); code.setSelectionRange(at, at+x.new.length);
   code.scrollTop=Math.max(0,(parts[0].split("\n").length-3)*parseFloat(getComputedStyle(code).lineHeight));
   code.scrollIntoView({block:"center"});
 }
 function buildEdit(){
   Object.keys(FILES).forEach(f=>pick.append(el("option","",f)));
-  pick.onchange=()=>{ if(dirty && !confirm("Discard unsaved changes?")){ pick.value=file; return; } file=pick.value; reload(); };
-  code.spellcheck=false; code.oninput=()=>{ dirty=true; msg.className="dim"; msg.textContent="Unsaved changes (Cmd/Ctrl+S to save)"; };
+  pick.onchange=()=>{ if(dirty && !confirm("[details]")){ pick.value=file; return; } file=pick.value; reload(); };
+  code.spellcheck=false; code.oninput=()=>{ dirty=true; msg.className="dim"; msg.textContent="[details]⌘S [details]"; };
   code.onkeydown=e=>{
     if((e.metaKey||e.ctrlKey)&&e.key==="s"){ e.preventDefault(); save().catch(x=>alert(x.message)); }
     if(e.key==="Tab"){ e.preventDefault(); document.execCommand("insertText",false,"    "); }
   };
-  const mine=el("details"); mine.open=true; mine.append(el("summary","","Current scenario conclusions (click a scenario on the left to switch)"), notes);
-  const changes=el("details"); changes.append(el("summary","","Changes since last commit"), diffBox);
+  const mine=el("details"); mine.open=true; mine.append(el("summary","","[details]"), notes);
+  const changes=el("details"); changes.append(el("summary","","[details]"), diffBox);
   $("edit").append(mine, pick, jumps, code, link, msg,
-    button("Save", save),
-    button("Reload", reload),
-    button("Undo last save", async()=>fill(await post("/undo",{name:file}))),
-    button("Run non-live tests", async()=>{ msg.className="dim"; msg.textContent="Running tests..."; const r=await post("/test"); msg.className=r.ok?"ok":"bad"; msg.replaceChildren(el("pre","",r.output.slice(-1500))); }),
-    button("Check wording with Codex", checkWording),
-    button("Suggest code edit with Codex", suggestCode),
+    button("[details]", save),
+    button("[details]", reload),
+    button("[details]", async()=>fill(await post("/undo",{name:file}))),
+    button("[details] live [details]", async()=>{ msg.className="dim"; msg.textContent="[details]…"; const r=await post("/test"); msg.className=r.ok?"ok":"bad"; msg.replaceChildren(el("pre","",r.output.slice(-1500))); }),
+    button("[details] Codex [details]", checkWording),
+    button("[details] Codex [details]", suggestCode),
     advice, changes);
 }
 
-// ---------- Runner ----------
+// ---------- [details] ----------
 const picker=el("div","box"), log=el("pre","log"), state=el("div","dim"), past=el("div");
 let chosen=new Set(), timer=null;
-// Default to the scenario selected on the left; if onlyFailed is true, select all failed scenarios
+// [details]onlyFailed [details] true [details]
 function drawPicker(onlyFailed){
   const current=document.querySelector(".item.on")?.dataset.id;
   chosen=new Set(onlyFailed===true ? records.filter(r=>!r.success).map(r=>r.persona_id) : (current?[current]:[]));
   const quick=el("div");
-  quick.append(button("Select current only", ()=>drawPicker()), button("Select all failed", ()=>drawPicker(true)));
-  picker.replaceChildren(el("div","dim","Select scenarios to rerun (defaults to the one selected on the left)"), quick);
+  quick.append(button("[details]", ()=>drawPicker()), button("[details]", ()=>drawPicker(true)));
+  picker.replaceChildren(el("div","dim","[details]"), quick);
   records.forEach(r=>{
     const label=el("label",r.success?"":"bad"), box=el("input"); box.type="checkbox"; box.checked=chosen.has(r.persona_id);
     box.onchange=()=>box.checked?chosen.add(r.persona_id):chosen.delete(r.persona_id);
@@ -174,47 +174,47 @@ function drawPicker(onlyFailed){
   });
 }
 async function launch(kind, question){
-  if(!confirm(question+"\nThis will use Codex quota.")) return;
-  if(dirty && !confirm("There are unsaved changes in the Edit tab; this run will use the code on disk. Continue?")) return;
+  if(!confirm(question+"\n[details] Codex [details]")) return;
+  if(dirty && !confirm("[details]")) return;
   const current=records.find(r=>r.persona_id===document.querySelector(".item.on")?.dataset.id);
   await post("/run",{kind, personas:[...chosen], run:current?._run||run}); poll();
 }
 async function poll(){
   clearTimeout(timer);
   const s=await api("/job"); const bottom=log.scrollTop+log.clientHeight>=log.scrollHeight-20;
-  log.textContent=s.log||"(No job yet)"; if(bottom) log.scrollTop=log.scrollHeight;
-  state.textContent=s.running?`Running -> runs/${s.run} (output appears after each scenario finishes)`:(s.run?`Last job: runs/${s.run}`:"");
+  log.textContent=s.log||"[details]"; if(bottom) log.scrollTop=log.scrollHeight;
+  state.textContent=s.running?`[details] → runs/${s.run}[details]`:(s.run?`[details]runs/${s.run}`:"");
   if(s.running) timer=setTimeout(()=>poll().catch(()=>{}),3000);
   else drawPast().catch(()=>{});
 }
-// Past run outputs, each collapsed
+// [details]
 async function drawPast(){
-  let logs; try{ logs=(await api("/logs")).logs; }catch(e){ past.replaceChildren(el("div","bad","Cannot read past logs: restart viewer_server.py.")); return; }
+  let logs; try{ logs=(await api("/logs")).logs; }catch(e){ past.replaceChildren(el("div","bad","[details] viewer_server.py[details]")); return; }
   const open=new Set([...past.querySelectorAll("details[open]")].map(d=>d.dataset.name));
-  past.replaceChildren(el("h2","",`Past Outputs (${logs.length} runs)`), ...logs.map(l=>{
+  past.replaceChildren(el("h2","",`[details]${logs.length} [details]`), ...logs.map(l=>{
     const d=el("details","box"); d.dataset.name=l.name; d.open=open.has(l.name);
     d.append(el("summary","",l.name), el("pre","log",l.text)); return d;
   }));
 }
 function buildRunner(){
   $("runner").append(picker,
-    button("Rerun selected", ()=>launch("only",`Rerun ${chosen.size} scenario(s)?`)),
-    button("Run first 3", ()=>launch("slice","Run first 3 scenarios?")),
-    button("Run all 20", ()=>launch("all","Run all 20 scenarios?")),
-    button("Re-score current run with sol", ()=>launch("rescore","Re-score the entire run for the current scenario? This overwrites existing judge results.")),
-    button("Stop", async()=>{ await post("/stop"); poll(); }),
-    button("View results", async()=>{ await refreshRuns(); await openRun(LATEST); tab("main"); }),
+    button("[details]", ()=>launch("only",`[details] ${chosen.size} [details]`)),
+    button("[details] 3 [details]", ()=>launch("slice","[details] 3 [details]")),
+    button("[details] 20 [details]", ()=>launch("all","[details] 20 [details]")),
+    button("[details] sol [details]", ()=>launch("rescore","[details]")),
+    button("[details]", async()=>{ await post("/stop"); poll(); }),
+    button("[details]", async()=>{ await refreshRuns(); await openRun(LATEST); tab("main"); }),
     state, log, past);
 }
 
-// ---------- Compare ----------
+// ---------- [details] ----------
 async function refreshRuns(){
   fillRuns((await api("/runs")).runs); $("runs").value=run;
 }
 async function drawCompare(){
   const {runs}=await api("/matrix"), recent=runs.slice(-8), table=el("table"), head=el("tr");
   const names=[...new Set(recent.flatMap(r=>Object.keys(r.results)))].sort();
-  head.append(el("th","","Scenario"), ...recent.map(r=>el("th","",r.run.slice(8)))); table.append(head);
+  head.append(el("th","","[details]"), ...recent.map(r=>el("th","",r.run.slice(8)))); table.append(head);
   names.forEach(name=>{
     const row=el("tr"); row.append(el("td","",name));
     recent.forEach(r=>{
@@ -224,26 +224,26 @@ async function drawCompare(){
     });
     table.append(row);
   });
-  const total=el("tr"); total.append(el("td","","Passed"), ...recent.map(r=>el("td","",`${Object.values(r.results).filter(Boolean).length}/${Object.keys(r.results).length}`))); table.append(total);
-  $("compare").replaceChildren(el("p","dim","Last 8 runs. Click ✓ or ✗ to open that scenario. Partial runs show · for skipped scenarios."), table);
+  const total=el("tr"); total.append(el("td","","[details]"), ...recent.map(r=>el("td","",`${Object.values(r.results).filter(Boolean).length}/${Object.keys(r.results).length}`))); table.append(total);
+  $("compare").replaceChildren(el("p","dim","[details] 8 [details] ✓ [details] ✗ [details] ·[details]"), table);
 }
 
-// Full Q&A history with Codex (survives clearing chat box), loaded on expand
+// [details] Codex [details]
 function talkHistory(persona){
   const box=el("details","box"), list=el("div");
-  box.append(el("summary","","All Codex history for this scenario"), list);
+  box.append(el("summary","","[details] Codex [details]"), list);
   box.ontoggle=async()=>{
     if(!box.open) return;
     try{
       const {talks}=await api("/talks?persona="+encodeURIComponent(persona));
       list.replaceChildren(...(talks.length?[...talks].reverse().map(t=>{
-        const d=el("details"); d.append(el("summary","",`${t.time} · ${t.kind} · ${t.asked.slice(0,40)}`), el("div","dim","Asked"), el("pre","",t.asked), el("div","dim","Codex"), el("pre","",t.reply)); return d;
-      }):[el("div","dim","No history yet.")]));
-    }catch(e){ list.textContent="Cannot read history: restart viewer_server.py."; }
+        const d=el("details"); d.append(el("summary","",`${t.time} · ${t.kind} · ${t.asked.slice(0,40)}`), el("div","dim","[details]"), el("pre","",t.asked), el("div","dim","Codex"), el("pre","",t.reply)); return d;
+      }):[el("div","dim","[details]")]));
+    }catch(e){ list.textContent="[details] viewer_server.py[details]"; }
   };
   return box;
 }
-// Backfill discussions that were previously only in localStorage
+// [details]
 async function importOldChats(){
   for(const key of Object.keys(localStorage)){
     const m=key.match(/^viewer:(?:sim[^:]*:([^:]+):chat|chat:([^:]+))$/); if(!m) continue;
@@ -253,12 +253,12 @@ async function importOldChats(){
 }
 async function startApp(){
   if(!window.VIEWER_TOKEN) return;
-  try{ await api("/job"); }catch(e){ $("main").prepend(el("p","bad","Local server is outdated or not running. Press Ctrl+C in terminal, restart viewer_server.py, and refresh.")); return; }
+  try{ await api("/job"); }catch(e){ $("main").prepend(el("p","bad","[details] Ctrl+C [details] viewer_server.py[details]")); return; }
   buildEdit(); buildRunner();
-  [["main","1. Analyze"],["edit","2. Edit Prompts & Code"],["runner","3. Run"],["compare","4. Compare"]].forEach(([id,label])=>{ const b=el("button","send",label); b.dataset.tab=id; b.onclick=()=>tab(id); $("tabs").append(b); });
+  [["main","① [details]"],["edit","② [details]"],["runner","③ [details]"],["compare","④ [details]"]].forEach(([id,label])=>{ const b=el("button","send",label); b.dataset.tab=id; b.onclick=()=>tab(id); $("tabs").append(b); });
   $("tabs").hidden=false; tab("main");
   await reload(); await poll();
-  importOldChats().catch(()=>{});  // if server is outdated, retry on next refresh
+  importOldChats().catch(()=>{});  // [details]
   allRuns=(await api("/matrix")).runs;
 }
 startApp();

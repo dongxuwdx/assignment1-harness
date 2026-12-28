@@ -1,4 +1,4 @@
-"""Code editing and evaluation runner helpers for the viewer, called by viewer_server.py."""
+"""[details] viewer_server.py [details]"""
 
 import hashlib
 import json
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EDITABLE = ["agent/loop.py", "agent/tools.py", "agent/memory.py", "agent/terminal.py"]
 RUN_MODEL, JUDGE_MODEL = "gpt-6-luna", "gpt-6-sol"
 LOG_DIR = ROOT / "runs" / "viewer_logs"
-TALK_DIR = ROOT / "runs" / "codex_logs"  # append-only log of Q&A with Codex, grouped by task
+TALK_DIR = ROOT / "runs" / "codex_logs"  # [details] Codex [details]
 
 backups: dict[str, list[str]] = {}
 job = {"running": False, "title": "", "log": [], "run": "", "proc": None, "stop": False}
@@ -23,7 +23,7 @@ job = {"running": False, "title": "", "log": [], "run": "", "proc": None, "stop"
 
 def _path(name: str) -> Path:
     if name not in EDITABLE:
-        raise ValueError(f"Only these files can be edited: {', '.join(EDITABLE)}")
+        raise ValueError(f"[details]{', '.join(EDITABLE)}")
     return ROOT / "cs329z_hw1" / name
 
 
@@ -37,7 +37,7 @@ def read_file(name: str) -> dict:
 
 
 def _write(path: Path, text: str):
-    compile(text, str(path), "exec")  # do not write to disk on syntax error
+    compile(text, str(path), "exec")  # [details]
     path.write_text(text, encoding="utf-8")
 
 
@@ -45,18 +45,18 @@ def save_file(name: str, text: str, version: str) -> dict:
     path = _path(name)
     old = path.read_text(encoding="utf-8")
     if _digest(old) != version:
-        raise ValueError("File was modified elsewhere (e.g. VS Code). Click 'Reload' and edit again.")
+        raise ValueError("[details] VS Code[details]“[details]”[details]")
     try:
         _write(path, text)
     except SyntaxError as exc:
-        raise ValueError(f"Syntax error, not saved: line {exc.lineno}: {exc.msg}")
+        raise ValueError(f"[details] {exc.lineno} [details] {exc.msg}")
     backups.setdefault(name, []).append(old)
     return read_file(name)
 
 
 def undo(name: str) -> dict:
     if not backups.get(name):
-        raise ValueError("No saved revision to undo.")
+        raise ValueError("[details]")
     _write(_path(name), backups[name].pop())
     return read_file(name)
 
@@ -75,7 +75,7 @@ def run_tests() -> dict:
 
 
 def matrix() -> dict:
-    """Pass/fail matrix for each task across runs."""
+    """[details]"""
     out = []
     for directory in sorted((ROOT / "runs").glob("sim-*")):
         results = {}
@@ -84,7 +84,7 @@ def matrix() -> dict:
                 record = json.loads(path.read_text(encoding="utf-8"))
                 results[record["persona_id"]] = bool(record["success"])
             except (ValueError, KeyError):
-                pass  # file is still being written; read on next poll
+                pass  # [details]
         if results:
             out.append({"run": directory.name, "results": results})
     return {"runs": out}
@@ -94,32 +94,32 @@ def _commands(kind: str, personas: list[str], run: str) -> list[tuple[str, list[
     base = [sys.executable, "-u", "-m", "cs329z_hw1.simulation"]
     out = ["--out", f"runs/{run}"]
     if kind == "rescore":
-        return [(f"Re-score {run} with {JUDGE_MODEL}", [*base, "--rescore", f"runs/{run}"], JUDGE_MODEL)]
+        return [(f"[details] {JUDGE_MODEL} [details] {run}", [*base, "--rescore", f"runs/{run}"], JUDGE_MODEL)]
     if kind == "all":
-        return [("All scenarios", [*base, *out], RUN_MODEL)]
+        return [("[details]", [*base, *out], RUN_MODEL)]
     if kind == "slice":
-        return [("First 3 scenarios", [*base, "--slice", "3", *out], RUN_MODEL)]
+        return [("[details] 3 [details]", [*base, "--slice", "3", *out], RUN_MODEL)]
     return [(p, [*base, "--only", p, *out], RUN_MODEL) for p in personas]
 
 
 def logs() -> dict:
-    """Output for each run, newest first. Runs before this feature only have summary.txt."""
+    """[details] summary.txt[details]"""
     out, covered = [], set()
     for path in LOG_DIR.glob("*.log"):
         text = path.read_text(encoding="utf-8", errors="replace")
         covered.update(path.stem.split("__")[1:])
-        if not (job["running"] and path == job["file"]):  # active run is shown at the top
-            out.append({"name": path.stem.replace("__", " -> "), "key": path.stem, "text": text[-20000:]})
+        if not (job["running"] and path == job["file"]):  # [details]
+            out.append({"name": path.stem.replace("__", " → "), "key": path.stem, "text": text[-20000:]})
     for path in (ROOT / "runs").glob("sim-*/summary.txt"):
         run = path.parent.name
         if run not in covered:
-            out.append({"name": f"{run[4:]} -> {run} (summary only)", "key": run[4:],
+            out.append({"name": f"{run[4:]} → {run}[details]", "key": run[4:],
                         "text": path.read_text(encoding="utf-8", errors="replace")[-20000:]})
     return {"logs": sorted(out, key=lambda item: item["key"], reverse=True)}
 
 
 def _talk_file(persona: str) -> Path:
-    return TALK_DIR / (re.sub(r"[^\w-]", "_", persona or "unspecified") + ".jsonl")
+    return TALK_DIR / (re.sub(r"[^\w-]", "_", persona or "[details]") + ".jsonl")
 
 
 def talks(persona: str) -> dict:
@@ -136,19 +136,19 @@ def record_talk(persona: str, kind: str, asked: str, reply: str, source: str = "
 
 
 def import_chat(persona: str, source: str, history: list) -> dict:
-    """Backfill discussions previously stored only in the browser; skip duplicates."""
+    """[details]"""
     seen = {(t["asked"], t["reply"]) for t in talks(persona)["talks"]}
     added = 0
     for question, reply in zip(history[::2], history[1::2]):
         if (question["content"], reply["content"]) not in seen:
-            record_talk(persona, "imported discussion", question["content"], reply["content"], source)
+            record_talk(persona, "[details]", question["content"], reply["content"], source)
             added += 1
     return {"added": added}
 
 
 def _log(line: str):
     job["log"].append(line)
-    with job["file"].open("a", encoding="utf-8") as f:  # stream to disk so logs survive early stop
+    with job["file"].open("a", encoding="utf-8") as f:  # [details]
         f.write(line + "\n")
 
 
@@ -156,7 +156,7 @@ def _work(commands):
     for index, (label, command, model) in enumerate(commands, start=1):
         if job["stop"]:
             break
-        _log(f"===== [{index}/{len(commands)}] {label} ({model})")
+        _log(f"===== [{index}/{len(commands)}] {label}[details]{model}[details]")
         proc = subprocess.Popen(
             command, cwd=ROOT, env={**os.environ, "CS329Z_CODEX_MODEL": model},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
@@ -165,19 +165,19 @@ def _work(commands):
         for line in proc.stdout:
             _log(line.rstrip())
         proc.wait()
-    _log("===== Stopped" if job["stop"] else "===== Done")
+    _log("===== [details]" if job["stop"] else "===== [details]")
     job["running"] = False
 
 
 def start(kind: str, personas: list[str], run: str = "") -> dict:
     if job["running"]:
-        raise ValueError("A job is already running.")
+        raise ValueError("[details]")
     if kind == "rescore":
         if run not in {r["run"] for r in matrix()["runs"]}:
-            raise ValueError("Select an existing run directory first.")
+            raise ValueError("[details]")
     else:
         if kind == "only" and not personas:
-            raise ValueError("No scenarios selected.")
+            raise ValueError("[details]")
         run = time.strftime("sim-%Y%m%d-%H%M%S")
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     file = LOG_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}__{run}.log"
