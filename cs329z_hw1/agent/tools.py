@@ -3,7 +3,7 @@ import json
 
 from cs329z_hw1 import data
 from cs329z_hw1.cardinal import CARDINAL_TOOLS, cardinal_spec
-from cs329z_hw1.agent import docs, terminal
+from cs329z_hw1.agent import docs, memory, terminal
 
 DESCRIPTIONS = {
     "search_emails": "Search the company email archive by keywords. Returns ids, dates, senders and subjects. Use read_email to open one.",
@@ -17,8 +17,8 @@ DESCRIPTIONS = {
     "Use it to count or compute over the data. Only python3 and standard text tools are available, "
     "with no network and no third-party packages. Here-documents (<<) and $(...) are rejected: "
     "write multi-line scripts as python3 -c '...'. Long output is truncated; the message names the file with all of it.",
-    "remember": "Save a fact to persistent memory for later sessions.",
-    "recall": "Search persistent memory for saved facts.",
+    "remember": "Save one fact about the user or their preferences for later sessions. Write it as a complete sentence.",
+    "recall": "Search the facts saved about the user in earlier sessions.",
     "ask_user": "Ask the user a question when the request is ambiguous.",
 }
 
@@ -91,7 +91,19 @@ def build_tools(lm, config, names=tuple(CARDINAL_TOOLS)):
     def run_terminal(cmd: str) -> str:
         return terminal.run_command(cmd, config)
 
+    def remember(fact: str) -> str:
+        if config.memory_dir is None:
+            raise RuntimeError("Memory is not enabled in this session.")
+        return memory.add_fact(config.memory_dir, fact)
+
+    def recall(query: str) -> str:
+        if config.memory_dir is None:
+            raise RuntimeError("Memory is not enabled in this session.")
+        return memory.search_facts(config.memory_dir, query)
+
     functions = {
+        "remember": remember,
+        "recall": recall,
         "search_emails": search_emails,
         "read_email": read_email,
         "email_qa": email_qa,

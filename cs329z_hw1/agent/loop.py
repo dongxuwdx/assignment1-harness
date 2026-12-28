@@ -6,10 +6,17 @@ from cs329z_hw1.llm import OutputTruncated
 from cs329z_hw1.tokens import count_message_tokens, count_tokens
 from cs329z_hw1.types import AgentResult
 from cs329z_hw1.agent.compaction import clip, compact, item_limit
+from cs329z_hw1.agent.memory import prompt_block
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant for Cardinal Energy employees. "
     "Use tools when you need information. Answer directly when you have enough."
+)
+
+MEMORY_PROMPT = (
+    "You have a memory that lasts across sessions. When the user tells you something about "
+    "themselves, their team, their preferences or what their words refer to, call remember "
+    "before answering."
 )
 
 
@@ -19,6 +26,11 @@ class AgentSession:
         self.config = config
         self.registry = ToolRegistry(tools)
         system = SYSTEM_PROMPT + "\n\n" + render_tools(self.registry.schemas())
+        if config.memory_dir is not None:
+            system += "\n\n" + MEMORY_PROMPT
+            facts = prompt_block(config.memory_dir, config.context_budget // 8)
+            if facts:
+                system += "\nFacts saved in earlier sessions:\n" + facts
         self.messages = [{"role": "system", "kind": "system", "content": system}]
         self.transcript = []
 
