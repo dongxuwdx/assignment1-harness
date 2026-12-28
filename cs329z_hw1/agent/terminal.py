@@ -29,8 +29,8 @@ def _shorten(text: str, config) -> str:
     (workspace / name).write_text(text, encoding="utf-8")
 
     note = (
-        f"\n\n[... output truncated: {len(text)} characters in total]"
-        f"The full output is in the file {name}: search it with grep, sed or python3. ...]\n\n"
+        f"\n\n[... output truncated: {len(text)} characters in total. "
+        f"The full output is in the file {name}; search it with grep, sed or python3. ...]\n\n"
     )
 
     half = (limit - len(note)) // 2
