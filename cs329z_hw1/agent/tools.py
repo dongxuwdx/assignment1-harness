@@ -3,7 +3,7 @@ import json
 
 from cs329z_hw1 import data
 from cs329z_hw1.cardinal import CARDINAL_TOOLS, cardinal_spec
-from cs329z_hw1.agent import docs
+from cs329z_hw1.agent import docs, terminal
 
 DESCRIPTIONS = {
     "search_emails": "Search the company email archive by keywords. Returns ids, dates, senders and subjects. Use read_email to open one.",
@@ -12,7 +12,11 @@ DESCRIPTIONS = {
     "daily_digest": "Summarize the emails of one day. The date is YYYY-MM-DD.",
     "search_docs": "Search Cardinal Energy policy and product documents. Returns short excerpts with doc_id and line number. A later announcement or memo can change an older policy, so check for newer documents before answering.",
     "read_doc": "Read part of a company document by doc_id, starting at start_line. Start near the line number a search result gave.",
-    "run_terminal": "Run a shell command in the workspace.",
+    "run_terminal": "Run one shell command in a workspace that contains emails.jsonl (one JSON object per line, with keys "
+    "id, thread_id, reply_to, from, to, date, subject, body; date is ISO 8601 UTC) and docs/*.md. "
+    "Use it to count or compute over the data. Only python3 and standard text tools are available, "
+    "with no network and no third-party packages. Here-documents (<<) and $(...) are rejected: "
+    "write multi-line scripts as python3 -c '...'. Long output is truncated; the message names the file with all of it.",
     "remember": "Save a fact to persistent memory for later sessions.",
     "recall": "Search persistent memory for saved facts.",
     "ask_user": "Ask the user a question when the request is ambiguous.",
@@ -84,6 +88,9 @@ def build_tools(lm, config, names=tuple(CARDINAL_TOOLS)):
         w = docs.read(doc_index(), doc_id, start_line, max_tokens=800)
         return f'{w["doc_id"]} lines {w["start_line"]}-{w["end_line"]} of {w["total_lines"]}\n{w["text"]}'
 
+    def run_terminal(cmd: str) -> str:
+        return terminal.run_command(cmd, config)
+
     functions = {
         "search_emails": search_emails,
         "read_email": read_email,
@@ -91,6 +98,7 @@ def build_tools(lm, config, names=tuple(CARDINAL_TOOLS)):
         "daily_digest": daily_digest,
         "search_docs": search_docs,
         "read_doc": read_doc,
+        "run_terminal": run_terminal,
     }
 
     return [
