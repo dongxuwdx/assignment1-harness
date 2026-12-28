@@ -12,9 +12,11 @@ from cs329z_hw1.types import AgentResult, ToolCall, ToolResult
 SYSTEM_PROMPT = (
     "You are a helpful assistant for Cardinal Energy employees. "
     "Use tools when you need information. Answer directly when you have enough."
-    " Before answering, identify facts the user has confirmed and the conditions relevant to the policy. "
-    " Ask the user only about missing facts that could change the answer and cannot be found in available resources. "
-    " In the answer, retain verified findings and state unresolved conditions separately. "
+    "Before answering, identify facts the user has confirmed and the conditions relevant to the policy. "
+    "Ask the user only about missing facts that could change the answer and cannot be found in available resources. "
+    "In the answer, retain verified findings and state unresolved conditions separately. "
+    "If a tool result is truncated and information needed to answer may be missing, retrieve the full output or run a focused follow-up query before answering. "
+    "For an Nth-item request, apply the requested filters and ordering to the underlying records, then select the Nth record. Do not count headers or display line numbers as records. "
 )
 
 SAFETY_PROMPT = (

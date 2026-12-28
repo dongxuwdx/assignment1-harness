@@ -175,10 +175,7 @@ function render(r){
       }
     });
   });
-  const note=el("textarea"); note.placeholder="③ [details]\n④ [details]";
-  note.value=store(base+":note")||""; note.oninput=()=>store(base+":note",note.value);
-  main.append(el("h2","","[details]"), note);
-  main.append(chatPanel(r, base, note));
+  main.append(el("h2","","[details] Codex [details]"), chatPanel(r, base));
 }
 
 // [details] Codex [details]
@@ -197,50 +194,56 @@ function recordText(r, base){
   return lines.join("\n");
 }
 
-function chatPanel(r, base, note){
-  const box=el("div"), log=el("div"), input=el("textarea"), go=el("button","send","[details] Codex [details]"),
-        ask=el("button","send","[details]"), clear=el("button","send","[details]"), status=el("div","dim");
-  input.placeholder="[details]…[details]Shift+[details]";
+function chatPanel(r, base){
+  const box=el("div"), log=el("div"), input=el("textarea"), ask=el("button","send","[details]"), clear=el("button","send","[details]"), status=el("div","dim");
   const key=base+":chat";
   let history=[]; try{ history=JSON.parse(store(key)||"[]"); }catch(e){}
+  // [details]“[details]”[details]
+  const mine=()=>history.filter(m=>m.role==="user").map(m=>m.content).join("\n") || input.value.trim();
+  const reset=()=>{
+    input.value=history.length?"":(store(base+":note")||"");
+    input.placeholder=history.length?"[details]…[details]Shift+[details]"
+      :"[details]\n[details]“[details]”[details]Shift+[details]";
+  };
+  input.oninput=()=>{ if(!history.length) store(base+":note",input.value); };
   const paint=()=>{ log.replaceChildren(); history.forEach(m=>{ const d=el("div","msg "+(m.role==="user"?"user":"")); d.append(el("div","who",m.role==="user"?"[details]":"Codex"), el("div","",m.content)); log.append(d); }); };
   async function send(text){
-    if(!text.trim()) return;
+    if(!text.trim()){ if(history.length) return; text="[details]"; }
     if(!window.VIEWER_TOKEN){ status.textContent="[details] uv run python dev_tests/viewer_server.py[details]"; return; }
     const next=[...history,{role:"user",content:text.trim()}];
-    go.disabled=ask.disabled=true; status.textContent="Codex [details]…";
+    ask.disabled=true; status.textContent="Codex [details]…";
     try{
-      const res=await fetch("http://127.0.0.1:8765/chat",{method:"POST",headers:{"Content-Type":"application/json","X-Viewer-Token":window.VIEWER_TOKEN},body:JSON.stringify({record:recordText(r,base),history:next})});
+      const res=await fetch("http://127.0.0.1:8765/chat",{method:"POST",headers:{"Content-Type":"application/json","X-Viewer-Token":window.VIEWER_TOKEN},body:JSON.stringify({persona:r.persona_id,record:recordText(r,base),history:next})});
       const data=await res.json();
       if(!res.ok) throw new Error(data.error||res.status);
-      history=[...next,{role:"assistant",content:data.reply}]; store(key,JSON.stringify(history)); input.value=""; status.textContent=""; paint();
+      history=[...next,{role:"assistant",content:data.reply}]; store(key,JSON.stringify(history)); status.textContent=""; reset(); paint();
     }catch(e){ status.textContent="[details]"+e.message; }
-    go.disabled=ask.disabled=false;
+    ask.disabled=false;
   }
-  go.onclick=()=>send(note.value.trim()?"[details]\n"+note.value:"[details]");
   ask.onclick=()=>send(input.value);
   // [details]Shift+[details]
   input.onkeydown=e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){ e.preventDefault(); if(!ask.disabled) send(input.value); } };
-  clear.onclick=()=>{ history=[]; store(key,"[]"); paint(); };
+  clear.onclick=()=>{ if(!confirm("[details]")) return; history=[]; store(key,"[]"); reset(); paint(); };
   paint();
   const card=el("div"), sum=el("button","send","[details]");
   const drawCard=()=>card.replaceChildren(conclusionCard(r.persona_id));
   sum.onclick=async()=>{
     if(!window.VIEWER_TOKEN){ status.textContent="[details]"; return; }
     sum.disabled=true; status.textContent="Codex [details]…";
-    const request="[details]"+(note.value.trim()?"[details]\n"+note.value:"[details]")+
+    const request="[details]"+(mine()?"[details]\n"+mine():"[details]")+(loadRounds(r.persona_id).length?"\n[details]\n"+pastRounds(r.persona_id):"")+
       '\n[details] JSON[details]{"verdict":"[details]" [details] "[details]" [details] "[details]","cause":"[details]","change":"[details]","why":"[details]"}';
     try{
-      const data=await post("/chat",{record:recordText(r,base),history:[...history,{role:"user",content:request}]});
+      const data=await post("/chat",{persona:r.persona_id,kind:"[details]",record:recordText(r,base),history:[...history,{role:"user",content:request}]});
       const found=data.reply.match(/\{[\s\S]*\}/); if(!found) throw new Error("[details]"+data.reply.slice(0,200));
       const c=JSON.parse(found[0]);
-      saveConclusion(r.persona_id,{mine:note.value,verdict:c.verdict,cause:c.cause,change:c.change,why:c.why,run:r._run||run});
+      saveConclusion(r.persona_id,{mine:mine(),verdict:c.verdict,cause:c.cause,change:c.change,why:c.why,run:r._run||run});
       status.textContent=""; drawCard();
     }catch(e){ status.textContent="[details]"+e.message; }
     sum.disabled=false;
   };
-  drawCard();
-  box.append(go, el("h2","","[details] Codex [details]"), log, input, ask, clear, sum, status, el("h2","","③ [details]"), card);
+  api("/matrix").then(m=>{ allRuns=m.runs; drawCard(); }).catch(()=>{});
+  drawCard(); reset(); paint();
+  box.append(log, input, ask, sum, clear, status, el("h2","","③ [details]"), card, talkHistory(r.persona_id));
   return box;
 }
 
@@ -274,7 +277,8 @@ async function init(){
     await openRun(runs.includes(last)?last:LATEST);
   }catch(e){ $("main").prepend(el("p","bad","[details]"+e.message+"[details]")); }
 }
-init();
+// [details] viewer_app.js [details]
+addEventListener("DOMContentLoaded", init);
 $("dir").onchange=e=>load(e.target.files);
 $("files").onchange=e=>load(e.target.files);
 $("showHints").onchange=e=>document.body.classList.toggle("hints",e.target.checked);

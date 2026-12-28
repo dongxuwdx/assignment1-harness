@@ -38,30 +38,41 @@ async function save(){
 }
 // ---------- [details] ----------
 let allRuns=[];
-const loadConclusion = id => { try{ return JSON.parse(store("viewer:concl:"+id)||"null"); }catch(e){ return null; } };
-const saveConclusion = (id, c) => store("viewer:concl:"+id, JSON.stringify(c));
+// [details] 1 [details]
+const loadRounds = id => { try{ const v=JSON.parse(store("viewer:concl:"+id)||"[]"); return Array.isArray(v)?v:[v]; }catch(e){ return []; } };
+const storeRounds = (id, rounds) => store("viewer:concl:"+id, JSON.stringify(rounds));
+const loadConclusion = id => loadRounds(id).at(-1) || null;
+const saveConclusion = (id, c) => storeRounds(id, [...loadRounds(id), {...c, at:new Date().toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})}]);
 
 // [details]
-function verifyState(id, c){
-  const later=allRuns.filter(r=>r.run>c.run && id in r.results);
-  if(!later.length) return ["dim","[details]"];
-  const passed=later.filter(r=>r.results[id]).length, last=later[later.length-1].results[id];
-  return last ? ["ok",`[details] ${later.length} [details] ${passed} [details]`]
-              : ["bad",`[details] ${later.length} [details] ${passed} [details]`];
+function verifyState(id, rounds, n){
+  const c=rounds[n], next=rounds[n+1];
+  const tried=allRuns.filter(r=>r.run>c.run && (!next || r.run<=next.run) && id in r.results);
+  if(!tried.length) return ["dim", next?"[details]":"[details]"];
+  const passed=tried.filter(r=>r.results[id]).length, last=tried[tried.length-1].results[id];
+  return last ? ["ok",`[details] ${tried.length} [details] ${passed} [details]`]
+              : ["bad",`[details] ${tried.length} [details] ${passed} [details]`];
 }
 
+// [details] Codex[details]
+const pastRounds = id => loadRounds(id).map((c,n,all)=>`[details] ${n+1} [details] ${c.cause}[details] ${c.change}[details] ${verifyState(id,all,n)[1]}`).join("\n");
+
 function conclusionCard(id){
-  const card=el("div","box"), c=loadConclusion(id);
+  const card=el("div","box"), rounds=loadRounds(id);
   card.append(el("b","",id));
-  if(!c){ card.append(el("div","dim","[details]“[details]”[details]")); return card; }
-  const [cls,text]=verifyState(id,c);
-  card.append(el("div",cls,text), el("div","dim",`Codex [details]${c.verdict}[details]${c.why||""}`));
-  for(const [key,label] of [["cause","[details]"],["change","[details]"]]){
-    const area=el("textarea"); area.value=c[key]||""; area.style.minHeight="56px";
-    area.oninput=()=>{ c[key]=area.value; saveConclusion(id,c); };
-    card.append(el("div","dim",label+"[details]"), area);
+  if(!rounds.length){ card.append(el("div","dim","[details]“[details]”[details]")); return card; }
+  for(let n=rounds.length-1; n>=0; n--){
+    const c=rounds[n], latest=n===rounds.length-1, [cls,text]=verifyState(id,rounds,n);
+    const round=el("details"); round.open=latest;
+    round.append(el("summary",cls,`[details] ${n+1} [details]${c.at?" · "+c.at:""} · ${text}`), el("div","dim",`Codex [details]${c.verdict}[details]${c.why||""}`));
+    for(const [key,label] of [["cause","[details]"],["change","[details]"]]){
+      const area=el("textarea"); area.value=c[key]||""; area.style.minHeight="56px";
+      area.oninput=()=>{ c[key]=area.value; storeRounds(id,rounds); };
+      round.append(el("div","dim",label+(latest?"[details]":"")), area);
+    }
+    if(c.mine){ const d=el("details"); d.append(el("summary","","[details]"), el("pre","",c.mine)); round.append(d); }
+    card.append(round);
   }
-  if(c.mine){ const d=el("details"); d.append(el("summary","","[details]"), el("pre","",c.mine)); card.append(d); }
   return card;
 }
 
@@ -81,9 +92,9 @@ async function checkWording(){
   const note=record_?store(`viewer:${record_._run||run}:${record_.persona_id}:note`):"";
   if(!d && !c && !note){ advice.textContent="[details]"; return; }
   advice.textContent="Codex [details]…";
-  const record=`[details]${selected?selected.dataset.id:"[details]"}\n[details]${note||"[details]"}\n[details]${c?c.cause+"[details]"+c.change:"[details]"}\n[details]\n${d||"[details]"}`;
+  const record=`[details]${selected?selected.dataset.id:"[details]"}\n[details]${note||"[details]"}\n[details]\n${c?pastRounds(selected.dataset.id):"[details]"}\n[details]\n${d||"[details]"}`;
   const request='[details] JSON[details][{"mine":"[details]","issue":"[details] [details]","file":"[details]","suggest":"[details]"}]';
-  const r=await post("/chat",{record, history:[{role:"user",content:request}]});
+  const r=await post("/chat",{persona:selected?.dataset.id||"",kind:"[details]",record, history:[{role:"user",content:request}]});
   const found=r.reply.match(/\[[\s\S]*\]/);
   let rows; try{ rows=JSON.parse(found[0]); }catch(e){ advice.replaceChildren(el("div","msg",r.reply)); return; }
   advice.replaceChildren(...rows.map(x=>{
@@ -114,7 +125,7 @@ function buildEdit(){
 }
 
 // ---------- [details] ----------
-const picker=el("div","box"), log=el("pre","log"), state=el("div","dim");
+const picker=el("div","box"), log=el("pre","log"), state=el("div","dim"), past=el("div");
 let chosen=new Set(), timer=null;
 // [details]onlyFailed [details] true [details]
 function drawPicker(onlyFailed){
@@ -141,6 +152,16 @@ async function poll(){
   log.textContent=s.log||"[details]"; if(bottom) log.scrollTop=log.scrollHeight;
   state.textContent=s.running?`[details] → runs/${s.run}[details]`:(s.run?`[details]runs/${s.run}`:"");
   if(s.running) timer=setTimeout(()=>poll().catch(()=>{}),3000);
+  else drawPast().catch(()=>{});
+}
+// [details]
+async function drawPast(){
+  let logs; try{ logs=(await api("/logs")).logs; }catch(e){ past.replaceChildren(el("div","bad","[details] viewer_server.py[details]")); return; }
+  const open=new Set([...past.querySelectorAll("details[open]")].map(d=>d.dataset.name));
+  past.replaceChildren(el("h2","",`[details]${logs.length} [details]`), ...logs.map(l=>{
+    const d=el("details","box"); d.dataset.name=l.name; d.open=open.has(l.name);
+    d.append(el("summary","",l.name), el("pre","log",l.text)); return d;
+  }));
 }
 function buildRunner(){
   $("runner").append(picker,
@@ -150,7 +171,7 @@ function buildRunner(){
     button("[details] sol [details]", ()=>launch("rescore","[details]")),
     button("[details]", async()=>{ await post("/stop"); poll(); }),
     button("[details]", async()=>{ await refreshRuns(); await openRun(LATEST); tab("main"); }),
-    state, log);
+    state, log, past);
 }
 
 // ---------- [details] ----------
@@ -174,6 +195,29 @@ async function drawCompare(){
   $("compare").replaceChildren(el("p","dim","[details] 8 [details] ✓ [details] ✗ [details] ·[details]"), table);
 }
 
+// [details] Codex [details]
+function talkHistory(persona){
+  const box=el("details","box"), list=el("div");
+  box.append(el("summary","","[details] Codex [details]"), list);
+  box.ontoggle=async()=>{
+    if(!box.open) return;
+    try{
+      const {talks}=await api("/talks?persona="+encodeURIComponent(persona));
+      list.replaceChildren(...(talks.length?[...talks].reverse().map(t=>{
+        const d=el("details"); d.append(el("summary","",`${t.time} · ${t.kind} · ${t.asked.slice(0,40)}`), el("div","dim","[details]"), el("pre","",t.asked), el("div","dim","Codex"), el("pre","",t.reply)); return d;
+      }):[el("div","dim","[details]")]));
+    }catch(e){ list.textContent="[details] viewer_server.py[details]"; }
+  };
+  return box;
+}
+// [details]
+async function importOldChats(){
+  for(const key of Object.keys(localStorage)){
+    const m=key.match(/^viewer:.*:([^:]+):chat$/); if(!m) continue;
+    let history=[]; try{ history=JSON.parse(localStorage.getItem(key)); }catch(e){}
+    if(history.length) await post("/import",{persona:m[1], source:key, history});
+  }
+}
 async function startApp(){
   if(!window.VIEWER_TOKEN) return;
   try{ await api("/job"); }catch(e){ $("main").prepend(el("p","bad","[details] Ctrl+C [details] viewer_server.py[details]")); return; }
@@ -181,6 +225,7 @@ async function startApp(){
   [["main","① [details]"],["edit","② [details]"],["runner","③ [details]"],["compare","④ [details]"]].forEach(([id,label])=>{ const b=el("button","send",label); b.dataset.tab=id; b.onclick=()=>tab(id); $("tabs").append(b); });
   $("tabs").hidden=false; tab("main");
   await reload(); await poll();
+  importOldChats().catch(()=>{});  // [details]
   allRuns=(await api("/matrix")).runs;
 }
 startApp();

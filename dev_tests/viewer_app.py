@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -13,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EDITABLE = ["agent/loop.py", "agent/tools.py", "agent/memory.py", "agent/terminal.py"]
 RUN_MODEL, JUDGE_MODEL = "gpt-6-luna", "gpt-6-sol"
+LOG_DIR = ROOT / "runs" / "viewer_logs"
+TALK_DIR = ROOT / "runs" / "codex_logs"  # [details] Codex [details]
 
 backups: dict[str, list[str]] = {}
 job = {"running": False, "title": "", "log": [], "run": "", "proc": None, "stop": False}
@@ -99,20 +102,70 @@ def _commands(kind: str, personas: list[str], run: str) -> list[tuple[str, list[
     return [(p, [*base, "--only", p, *out], RUN_MODEL) for p in personas]
 
 
+def logs() -> dict:
+    """[details] summary.txt[details]"""
+    out, covered = [], set()
+    for path in LOG_DIR.glob("*.log"):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        covered.update(path.stem.split("__")[1:])
+        if not (job["running"] and path == job["file"]):  # [details]
+            out.append({"name": path.stem.replace("__", " → "), "key": path.stem, "text": text[-20000:]})
+    for path in (ROOT / "runs").glob("sim-*/summary.txt"):
+        run = path.parent.name
+        if run not in covered:
+            out.append({"name": f"{run[4:]} → {run}[details]", "key": run[4:],
+                        "text": path.read_text(encoding="utf-8", errors="replace")[-20000:]})
+    return {"logs": sorted(out, key=lambda item: item["key"], reverse=True)}
+
+
+def _talk_file(persona: str) -> Path:
+    return TALK_DIR / (re.sub(r"[^\w-]", "_", persona or "[details]") + ".jsonl")
+
+
+def talks(persona: str) -> dict:
+    path = _talk_file(persona)
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    return {"talks": [json.loads(line) for line in lines if line.strip()]}
+
+
+def record_talk(persona: str, kind: str, asked: str, reply: str, source: str = ""):
+    TALK_DIR.mkdir(parents=True, exist_ok=True)
+    entry = {"time": time.strftime("%m-%d %H:%M:%S"), "kind": kind, "asked": asked, "reply": reply, "source": source}
+    with _talk_file(persona).open("a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def import_chat(persona: str, source: str, history: list) -> dict:
+    """[details]"""
+    seen = {(t["asked"], t["reply"]) for t in talks(persona)["talks"]}
+    added = 0
+    for question, reply in zip(history[::2], history[1::2]):
+        if (question["content"], reply["content"]) not in seen:
+            record_talk(persona, "[details]", question["content"], reply["content"], source)
+            added += 1
+    return {"added": added}
+
+
+def _log(line: str):
+    job["log"].append(line)
+    with job["file"].open("a", encoding="utf-8") as f:  # [details]
+        f.write(line + "\n")
+
+
 def _work(commands):
     for index, (label, command, model) in enumerate(commands, start=1):
         if job["stop"]:
             break
-        job["log"].append(f"===== [{index}/{len(commands)}] {label}[details]{model}[details]")
+        _log(f"===== [{index}/{len(commands)}] {label}[details]{model}[details]")
         proc = subprocess.Popen(
             command, cwd=ROOT, env={**os.environ, "CS329Z_CODEX_MODEL": model},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
         )
         job["proc"] = proc
         for line in proc.stdout:
-            job["log"].append(line.rstrip())
+            _log(line.rstrip())
         proc.wait()
-    job["log"].append("===== [details]" if job["stop"] else "===== [details]")
+    _log("===== [details]" if job["stop"] else "===== [details]")
     job["running"] = False
 
 
@@ -126,7 +179,9 @@ def start(kind: str, personas: list[str], run: str = "") -> dict:
         if kind == "only" and not personas:
             raise ValueError("[details]")
         run = time.strftime("sim-%Y%m%d-%H%M%S")
-    job.update(running=True, stop=False, log=[], run=run, title=kind, proc=None)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    file = LOG_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}__{run}.log"
+    job.update(running=True, stop=False, log=[], run=run, title=kind, proc=None, file=file)
     threading.Thread(target=_work, args=(_commands(kind, personas, run),), daemon=True).start()
     return status()
 

@@ -55,6 +55,12 @@ def answer(payload: dict) -> str:
     return reply
 
 
+def chat(body: dict) -> dict:
+    reply = answer(body)
+    app.record_talk(body.get("persona", ""), body.get("kind", "[details]"), body["history"][-1]["content"], reply)
+    return {"reply": reply}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, body: dict | None = None):
         data = json.dumps(body or {}, ensure_ascii=False).encode()
@@ -80,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
             "/diff": lambda: {"diff": app.diff()},
             "/matrix": app.matrix,
             "/job": app.status,
+            "/logs": app.logs,
+            "/talks": lambda: app.talks(query.get("persona", "")),
         }
         if url.path in routes:
             return self._call(routes[url.path])
@@ -98,7 +106,8 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")
         routes = {
-            "/chat": lambda: {"reply": answer(body)},
+            "/chat": lambda: chat(body),
+            "/import": lambda: app.import_chat(body["persona"], body["source"], body["history"]),
             "/save": lambda: app.save_file(body["name"], body["text"], body["version"]),
             "/undo": lambda: app.undo(body["name"]),
             "/test": app.run_tests,
