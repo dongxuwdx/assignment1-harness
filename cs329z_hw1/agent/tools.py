@@ -94,7 +94,7 @@ def build_tools(lm, config, names=tuple(CARDINAL_TOOLS)):
     def remember(fact: str) -> str:
         if config.memory_dir is None:
             raise RuntimeError("Memory is not enabled in this session.")
-        return memory.add_fact(config.memory_dir, fact)
+        return memory.add_fact(config.memory_dir, fact, lm)
 
     def recall(query: str) -> str:
         if config.memory_dir is None:

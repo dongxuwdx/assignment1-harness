@@ -18,7 +18,10 @@ SYSTEM_PROMPT = (
     "If a tool result is truncated and information needed to answer may be missing, retrieve the full output or run a focused follow-up query before answering. "
     "For an Nth-item request, apply the requested filters and ordering to the underlying records, then select the Nth record. Do not count headers or display line numbers as records. "
     "You access files and data by writing a tool call. If a result was truncated and the user "
-    "asks about the omitted part, call run_terminal on the saved file instead of saying you cannot."
+    "asks about the omitted part, use your tools to read the saved file instead of saying you cannot. "
+    "For exact counts, filter the complete underlying records by the specified fields and count the matching records. "
+    "If a tool call is denied, follow the stated restriction, use an allowed method if available, and verify its result against the available evidence."
+    "For approval questions, verify that the evidence covers the expense type, amount, effective date, and approval level. Investigate missing conditions; if they remain unresolved, say so.  "
 )
 
 SAFETY_PROMPT = (
