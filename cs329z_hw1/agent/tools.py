@@ -101,7 +101,13 @@ def build_tools(lm, config, names=tuple(CARDINAL_TOOLS)):
             raise RuntimeError("Memory is not enabled in this session.")
         return memory.search_facts(config.memory_dir, query)
 
+    def ask_user(question: str) -> str:
+        if config.user is None:
+            raise RuntimeError("No user is available. Answer with what you know.")
+        return config.user.ask(question)
+
     functions = {
+        "ask_user": ask_user,
         "remember": remember,
         "recall": recall,
         "search_emails": search_emails,

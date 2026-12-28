@@ -4,9 +4,9 @@ from cs329z_hw1.agent.protocol import parse_response, render_tools
 from cs329z_hw1.agent.registry import ToolRegistry
 from cs329z_hw1.llm import OutputTruncated
 from cs329z_hw1.tokens import count_message_tokens, count_tokens
-from cs329z_hw1.types import AgentResult
 from cs329z_hw1.agent.compaction import clip, compact, item_limit
 from cs329z_hw1.agent.memory import prompt_block
+from cs329z_hw1.types import AgentResult, ToolCall, ToolResult
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant for Cardinal Energy employees. "
@@ -56,6 +56,7 @@ class AgentSession:
                 )
 
             turns += 1
+            self._check_steering()
             aux = self.config.aux_lm or self.lm
             self.messages = compact(self.messages, self.config.context_budget, aux)
             sent = [{"role": m["role"], "content": m["content"]} for m in self.messages]
@@ -97,7 +98,7 @@ class AgentSession:
         self.transcript.append(
             {"type": "tool_call", "name": call.name, "args": copy.deepcopy(call.args)}
         )
-        result = self.registry.execute(call.name, call.args)
+        result = self._approve_and_execute(call)
         content = clip(result.content, item_limit(self.config.context_budget))
         self.transcript.append(
             {
@@ -117,6 +118,35 @@ class AgentSession:
         )
 
         return result.status
+
+    def _check_steering(self):
+        if self.config.user is None:
+            return
+        message = self.config.user.pending_message()
+        if message is not None:
+            self.messages.append({"role": "user", "kind": "steer", "content": message})
+            self.transcript.append({"type": "user", "content": message})
+
+    def _approve_and_execute(self, call):
+        valid = self.registry.validate(call.name, call.args) is None
+        if (
+            valid
+            and self.config.mode == "confirm"
+            and not self.registry.tools[call.name].read_only
+        ):
+            if self.config.user is None:
+                return ToolResult(
+                    "denied", "No user is available to approve this call."
+                )
+            approval = self.config.user.approve(ToolCall(call.name, copy.deepcopy(call.args)))
+            if not approval.approved:
+                reason = approval.reason or "no reason given"
+                return ToolResult(
+                    "denied",
+                    f"The user denied this call, so it did not run. Reason: {reason}. "
+                    "Do not retry the same call.",
+                )
+        return self.registry.execute(call.name, call.args)
 
     def _error(self, message):
         self.transcript.append({"type": "error", "content": message})

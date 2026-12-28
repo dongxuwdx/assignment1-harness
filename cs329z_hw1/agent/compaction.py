@@ -49,6 +49,9 @@ def compact(history: list[dict], budget: int, lm) -> list[dict]:
     current = max(i for i, m in enumerate(history) if m["kind"] == "user")
     newest = len(history) - 1
 
+    while history[newest]["kind"] == "steer":
+        newest -= 1
+
     for i in range(1, newest):
         if count_message_tokens(history) <= target:
             return history
@@ -64,8 +67,16 @@ def compact(history: list[dict], budget: int, lm) -> list[dict]:
     if newest > 1 and history[newest - 1]["kind"] == "assistant":
         keep.add(newest - 1)
 
+    keep.update(
+        i for i, m in enumerate(history) if m["kind"] == "steer" and i > current
+    )
+
     room = budget // 5
-    users = [i for i, m in enumerate(history) if m["kind"] == "user" and i != current]
+    users = [
+        i
+        for i, m in enumerate(history)
+        if m["kind"] in ("user", "steer") and i != current and i not in keep
+    ]
     for i in users[:1] + users[:0:-1]:
         cost = count_tokens(history[i]["content"])
         if cost <= room:
