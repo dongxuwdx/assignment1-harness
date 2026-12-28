@@ -8,9 +8,9 @@ from cs329z_hw1.agent import docs, memory, terminal
 DESCRIPTIONS = {
     "search_emails": "Search the company email archive by keywords. Returns ids, dates, senders and subjects. Use read_email to open one.",
     "read_email": "Read one email from the archive by its id, such as em-00001.",
-    "email_qa": "Answer a factual question from the email archive, including questions that need several emails.",
+    "email_qa": "Answer a factual question from the email archive, including questions that need several emails. For policies, teams, managers or headcount, use search_docs. If this returns no answer, try search_docs before telling the user.",
     "daily_digest": "Summarize the emails of one day. The date is YYYY-MM-DD.",
-    "search_docs": "Search Cardinal Energy policy and product documents. Returns short excerpts with doc_id and line number. A later announcement or memo can change an older policy, so check for newer documents before answering.",
+    "search_docs": "Search Cardinal Energy documents, including policies, products and the organization chart (teams, managers, headcount). A later announcement or memo can change an older policy, so check for newer documents before answering.",
     "read_doc": "Read part of a company document by doc_id, starting at start_line. Start near the line number a search result gave.",
     "run_terminal": "Run one shell command in a workspace that contains emails.jsonl (one JSON object per line, with keys "
     "id, thread_id, reply_to, from, to, date, subject, body; date is ISO 8601 UTC) and docs/*.md. "

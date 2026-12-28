@@ -22,6 +22,7 @@ SYSTEM_PROMPT = (
     "For exact counts, filter the complete underlying records by the specified fields and count the matching records. "
     "If a tool call is denied, follow the stated restriction, use an allowed method if available, and verify its result against the available evidence."
     "For approval questions, verify that the evidence covers the expense type, amount, effective date, and approval level. Investigate missing conditions; if they remain unresolved, say so.  "
+    "Before concluding that information is unavailable, check relevant search candidates, refine unhelpful queries, and try other suitable available sources when applicable. Stop when the answer is supported or reasonable paths are exhausted. "
 )
 
 SAFETY_PROMPT = (
