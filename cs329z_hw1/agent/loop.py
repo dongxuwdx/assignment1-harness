@@ -5,6 +5,7 @@ from cs329z_hw1.agent.registry import ToolRegistry
 from cs329z_hw1.llm import OutputTruncated
 from cs329z_hw1.tokens import count_message_tokens, count_tokens
 from cs329z_hw1.types import AgentResult
+from cs329z_hw1.agent.compaction import clip, compact, item_limit
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant for Cardinal Energy employees. "
@@ -18,14 +19,14 @@ class AgentSession:
         self.config = config
         self.registry = ToolRegistry(tools)
         system = SYSTEM_PROMPT + "\n\n" + render_tools(self.registry.schemas())
-        self.messages = [{"role": "system", "content": system}]
+        self.messages = [{"role": "system", "kind": "system", "content": system}]
         self.transcript = []
 
     def set_mode(self, mode):
         self.config.mode = mode
 
     def send(self, user_message: str) -> AgentResult:
-        self.messages.append({"role": "user", "content": user_message})
+        self.messages.append({"role": "user", "kind": "user", "content": user_message})
         self.transcript.append({"type": "user", "content": user_message})
 
         turns = 0
@@ -43,16 +44,21 @@ class AgentSession:
                 )
 
             turns += 1
-            tokens += count_message_tokens(self.messages)
+            aux = self.config.aux_lm or self.lm
+            self.messages = compact(self.messages, self.config.context_budget, aux)
+            sent = [{"role": m["role"], "content": m["content"]} for m in self.messages]
+            tokens += count_message_tokens(sent)
 
             try:
-                reply = self.lm(list(self.messages))
+                reply = self.lm(sent)
             except OutputTruncated:
                 bad += 1
                 self._error("Your reply was cut off. Reply again, more briefly.")
             else:
                 tokens += count_tokens(reply)
-                self.messages.append({"role": "assistant", "content": reply})
+                self.messages.append(
+                    {"role": "assistant", "kind": "assistant", "content": reply}
+                )
                 self.transcript.append({"type": "assistant", "content": reply})
                 parsed = parse_response(reply)
 
@@ -80,19 +86,21 @@ class AgentSession:
             {"type": "tool_call", "name": call.name, "args": copy.deepcopy(call.args)}
         )
         result = self.registry.execute(call.name, call.args)
+        content = clip(result.content, item_limit(self.config.context_budget))
         self.transcript.append(
             {
                 "type": "tool_result",
                 "name": call.name,
                 "status": result.status,
-                "content": result.content,
+                "content": content,
             }
         )
         self.messages.append(
             {
                 "role": "user",
+                "kind": "tool",
                 "content": f'<tool_result name="{call.name}" status="{result.status}">\n'
-                f"{result.content}\n</tool_result>",
+                f"{content}\n</tool_result>",
             }
         )
 
@@ -100,7 +108,7 @@ class AgentSession:
 
     def _error(self, message):
         self.transcript.append({"type": "error", "content": message})
-        self.messages.append({"role": "user", "content": message})
+        self.messages.append({"role": "user", "kind": "error", "content": message})
 
     def _finish(self, text, status):
         return AgentResult(
